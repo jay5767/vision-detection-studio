@@ -134,8 +134,10 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
   const [challengeScore, setChallengeScore] = useState(0);
   const [challengeFeedback, setChallengeFeedback] = useState<string | null>(null);
 
-  // Pipeline 4: Hand Landmarker
+  // Pipeline 4: Hand Landmarker + Timed Trail Effect
   const [showJointIndices, setShowJointIndices] = useState(false);
+  const [handTrailDurationSec, setHandTrailDurationSec] = useState<number>(2.5);
+  const [handTrailTipsMode, setHandTrailTipsMode] = useState<'all' | 'index'>('all');
   const [handAngles, setHandAngles] = useState<{
     thumb: number;
     index: number;
@@ -180,6 +182,11 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
   gestureSoundEnabledRef.current = gestureSoundEnabled;
   const showJointIndicesRef = useRef(showJointIndices);
   showJointIndicesRef.current = showJointIndices;
+  const handTrailDurationSecRef = useRef(handTrailDurationSec);
+  handTrailDurationSecRef.current = handTrailDurationSec;
+  const handTrailTipsModeRef = useRef(handTrailTipsMode);
+  handTrailTipsModeRef.current = handTrailTipsMode;
+  const handTrailPointsRef = useRef<Map<string, Array<{ x: number; y: number; t: number }>>>(new Map());
   const ignorePersonBoxRef = useRef(ignorePersonBox);
   ignorePersonBoxRef.current = ignorePersonBox;
   const recognizeTeamFacesRef = useRef(recognizeTeamFaces);
@@ -426,6 +433,7 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
 
     gestureEffects.clear();
     airStudioVisuals.reset();
+    handTrailPointsRef.current.clear();
     faceIdentityMatcher.resetVotes();
     cachedFaceMatchesRef.current = [];
     cachedCommonTagsRef.current = [];
@@ -456,6 +464,7 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
     }
     gestureEffects.clear();
     airStudioVisuals.reset();
+    handTrailPointsRef.current.clear();
     faceIdentityMatcher.resetVotes();
     cachedFaceMatchesRef.current = [];
     cachedCommonTagsRef.current = [];
@@ -751,31 +760,70 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
         const handednessList = result.handedness || [];
         setDetectedCount(landmarksList.length);
 
-        drawHandResults(ctx, landmarksList, handednessList, [], width, height, curSettings);
+        const trailDurationMs = Math.max(500, Math.min(6000, handTrailDurationSecRef.current * 1000));
+        const activeTips = handTrailTipsModeRef.current === 'index' ? [8] : [4, 8, 12, 16, 20];
+        const tipColors: Record<number, string> = {
+          4: '#fbbf24',  // thumb amber
+          8: '#22d3ee',  // index cyan
+          12: '#a855f7', // middle purple
+          16: '#34d399', // ring emerald
+          20: '#f472b6'  // pinky pink
+        };
 
-        // Also trigger Gesture FX inside Hand Landmarker so Heart / Thumbs Up / Peace etc. react here too!
-        if (gestureFxEnabledRef.current) {
-          if (landmarksList.length > 0) {
-            const classified = gestureClassifier.classifyHandLandmarks(landmarksList[0], 0, landmarksList);
-            if (classified.rawLabel !== 'Scanning') {
-              const lmCenter = landmarksList[0][9] || landmarksList[0][0];
-              gestureEffects.trigger(
-                classified.rawLabel,
-                (lmCenter?.x || 0.5) * width,
-                (lmCenter?.y || 0.5) * height,
-                gestureSoundEnabledRef.current,
-                familyFriendlyModeRef.current
-              );
+        // Append current fingertip coordinates with timestamps
+        landmarksList.forEach((lm: any[], hIdx: number) => {
+          activeTips.forEach((tipIdx) => {
+            const pt = lm[tipIdx];
+            if (!pt) return;
+            const key = `${hIdx}_${tipIdx}`;
+            const px = pt.x * width;
+            const py = pt.y * height;
+            let pts = handTrailPointsRef.current.get(key);
+            if (!pts) {
+              pts = [];
+              handTrailPointsRef.current.set(key, pts);
             }
-          }
-          gestureEffects.renderParticles(ctx, width, height, !!curSettings.mirrorCamera);
-          const b = gestureEffects.getActiveBanner();
-          setActiveFxBanner((prev) => {
-            if (!b && !prev) return prev;
-            if (b && prev && b.text === prev.text) return prev;
-            return b ? { text: b.text, color: b.color } : null;
+            const prevPt = pts[pts.length - 1];
+            if (prevPt && Math.hypot(px - prevPt.x, py - prevPt.y) > width * 0.28) {
+              // Break continuity cleanly if hand teleports across the screen
+              pts.push({ x: NaN, y: NaN, t: now });
+            }
+            pts.push({ x: px, y: py, t: now });
           });
-        }
+        });
+
+        // Render and expire trails strictly after the user-configured trailDurationMs (2-3s default)
+        handTrailPointsRef.current.forEach((pts, key) => {
+          const valid = pts.filter((p) => now - p.t <= trailDurationMs);
+          if (valid.length === 0) {
+            handTrailPointsRef.current.delete(key);
+            return;
+          }
+          handTrailPointsRef.current.set(key, valid);
+
+          const tipIdx = parseInt(key.split('_')[1] || '8', 10);
+          const color = tipColors[tipIdx] || '#22d3ee';
+
+          ctx.save();
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          for (let i = 1; i < valid.length; i++) {
+            const p0 = valid[i - 1];
+            const p1 = valid[i];
+            if (Number.isNaN(p0.x) || Number.isNaN(p1.x)) continue;
+            const life = Math.max(0, 1 - (now - p1.t) / trailDurationMs);
+            ctx.strokeStyle = color;
+            ctx.globalAlpha = Math.pow(life, 1.3) * 0.92;
+            ctx.lineWidth = tipIdx === 8 ? 2 + life * 4.5 : 1.5 + life * 3;
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+          }
+          ctx.restore();
+        });
+
+        drawHandResults(ctx, landmarksList, handednessList, [], width, height, curSettings);
 
         // Draw joint index labels if toggled (un-mirror text cleanly when camera mirrored)
         if (showJointIndicesRef.current && landmarksList.length > 0) {
@@ -1820,24 +1868,70 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
       {/* 4d. Hand Landmarker (21 Joints & Angles) */}
       {selectedTask === 'hand_landmarker' && (
         <div className="p-6 rounded-3xl border border-white/10 bg-white/[0.02] backdrop-blur-md space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/5 pb-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/5 pb-4">
             <div>
               <div className="inline-flex items-center gap-1.5 text-xs text-[#a855f7] font-bold mb-1">
                 <Hand className="w-4 h-4" />
-                <span>21 3D Joint Kinematics &amp; Handedness</span>
+                <span>21 3D Joint Kinematics &amp; Persistent Light Trails</span>
               </div>
-              <h2 className="text-xl font-bold text-white">Hand Skeletal Analysis</h2>
+              <h2 className="text-xl font-bold text-white">Hand Skeletal Analysis &amp; Air Trails</h2>
             </div>
 
-            <label className="text-xs text-slate-300 flex items-center gap-2 cursor-pointer bg-white/5 px-3 py-1.5 rounded-xl border border-white/10">
-              <input
-                type="checkbox"
-                checked={showJointIndices}
-                onChange={(e) => setShowJointIndices(e.target.checked)}
-                className="rounded accent-[#7b39fc]"
-              />
-              <span>Show Joint Numbers (0-20)</span>
-            </label>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {/* Manual Trail Duration (1.0s - 5.0s, default 2.5s) */}
+              <div className="flex items-center gap-2.5 bg-cyan-500/10 px-3 py-1.5 rounded-xl border border-cyan-500/30 text-xs">
+                <span className="text-cyan-300 font-bold">Trail Duration:</span>
+                <input
+                  type="range"
+                  min={1.0}
+                  max={5.0}
+                  step={0.5}
+                  value={handTrailDurationSec}
+                  onChange={(e) => setHandTrailDurationSec(parseFloat(e.target.value))}
+                  className="w-24 accent-cyan-400 cursor-pointer"
+                />
+                <span className="font-mono font-bold text-white w-9 text-right">
+                  {handTrailDurationSec.toFixed(1)}s
+                </span>
+              </div>
+
+              {/* Fingertip Mode */}
+              <div className="flex items-center bg-white/5 p-1 rounded-xl border border-white/10 text-[11px] font-bold">
+                <button
+                  onClick={() => setHandTrailTipsMode('all')}
+                  className={`px-2.5 py-1 rounded-lg transition ${
+                    handTrailTipsMode === 'all' ? 'bg-[#7b39fc] text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  All 5 Tips
+                </button>
+                <button
+                  onClick={() => setHandTrailTipsMode('index')}
+                  className={`px-2.5 py-1 rounded-lg transition ${
+                    handTrailTipsMode === 'index' ? 'bg-[#7b39fc] text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Index Draw
+                </button>
+              </div>
+
+              <button
+                onClick={() => handTrailPointsRef.current.clear()}
+                className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-300 hover:text-white transition"
+              >
+                Clear Trails
+              </button>
+
+              <label className="text-xs text-slate-300 flex items-center gap-2 cursor-pointer bg-white/5 px-3 py-1.5 rounded-xl border border-white/10">
+                <input
+                  type="checkbox"
+                  checked={showJointIndices}
+                  onChange={(e) => setShowJointIndices(e.target.checked)}
+                  className="rounded accent-[#7b39fc]"
+                />
+                <span>Show Joint Numbers (0-20)</span>
+              </label>
+            </div>
           </div>
 
           {/* Finger Bend Angle Gauges */}

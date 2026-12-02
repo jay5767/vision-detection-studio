@@ -39,6 +39,43 @@ interface FitnessViewProps {
 
 const CATEGORIES = ['All', 'Legs', 'Chest', 'Arms', 'Core', 'Full Body', 'Cardio'];
 
+const WORKOUT_SECTIONS: Array<{
+  id: string;
+  title: string;
+  subtitle: string;
+  categories: string[];
+  accentColor: string;
+}> = [
+  {
+    id: 'upper',
+    title: 'Upper Body Strength',
+    subtitle: 'Chest, shoulders, triceps & biceps hypertrophy',
+    categories: ['Chest', 'Arms'],
+    accentColor: '#c084fc'
+  },
+  {
+    id: 'lower',
+    title: 'Lower Body & Glutes',
+    subtitle: 'Quads, hamstrings, hips & posterior chain power',
+    categories: ['Legs'],
+    accentColor: '#38bdf8'
+  },
+  {
+    id: 'core',
+    title: 'Core & Stability',
+    subtitle: 'Abdominal wall endurance & spinal bracing',
+    categories: ['Core'],
+    accentColor: '#34d399'
+  },
+  {
+    id: 'cardio',
+    title: 'Full Body & Cardio Conditioning',
+    subtitle: 'High-calorie metabolic bursts & agility',
+    categories: ['Full Body', 'Cardio'],
+    accentColor: '#f59e0b'
+  }
+];
+
 export const FitnessView: React.FC<FitnessViewProps> = ({ onNavigate, initialExercise }) => {
   // Main Tab: 'library' | 'live-coach'
   const [activeTab, setActiveTab] = useState<'library' | 'live-coach'>('library');
@@ -120,6 +157,7 @@ export const FitnessView: React.FC<FitnessViewProps> = ({ onNavigate, initialExe
   useEffect(() => {
     const handleGlobalStop = () => {
       stopSession(false);
+      fitnessAudioCoach.stopAllAudio();
     };
     window.addEventListener('omnivision:stop-all-media', handleGlobalStop);
     return () => {
@@ -347,7 +385,7 @@ export const FitnessView: React.FC<FitnessViewProps> = ({ onNavigate, initialExe
               lastTrackedRepsRef.current = analysis.reps;
               const goal = targetRepsRef.current;
 
-              // Check if target reached (Set Finish -> Shabaash Beta!)
+              // Check if target reached (Set Finish -> Permanent Respect+ Mission Passed!)
               if (analysis.reps >= goal) {
                 fitnessAudioCoach.playCelebrationFanfare();
                 confetti({ particleCount: 80, spread: 80, origin: { y: 0.6 } });
@@ -355,10 +393,11 @@ export const FitnessView: React.FC<FitnessViewProps> = ({ onNavigate, initialExe
                 return;
               }
 
-              // Rizz sound on each rep!
+              // Selected rep completion SFX on each rep
               fitnessAudioCoach.playRepDing();
-              if (voiceCoachEnabledRef.current && analysis.reps % 5 === 0) {
-                fitnessAudioCoach.speakMotivation(`Rep ${analysis.reps}! Keep pushing!`);
+              // Milestone motivation sound pack cue halfway or every 5 reps
+              if (analysis.reps === Math.floor(goal / 2) || analysis.reps % 5 === 0) {
+                fitnessAudioCoach.playMilestoneMotivation(analysis.reps);
               }
             }
           }
@@ -477,19 +516,26 @@ export const FitnessView: React.FC<FitnessViewProps> = ({ onNavigate, initialExe
           <div className="flex flex-col sm:flex-row gap-4 justify-between items-center bg-white/[0.02] p-4 rounded-2xl border border-white/10">
             {/* Category Chips */}
             <div className="flex items-center gap-2 overflow-x-auto w-full sm:w-auto pb-1 sm:pb-0">
-              {CATEGORIES.map((cat) => (
-                <button
-                  key={cat}
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
-                    selectedCategory === cat
-                      ? 'bg-[#7b39fc] text-white'
-                      : 'bg-white/5 text-slate-400 hover:text-white border border-white/5'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
+              {CATEGORIES.map((cat) => {
+                const count =
+                  cat === 'All'
+                    ? Object.values(EXERCISE_DEFINITIONS).length
+                    : Object.values(EXERCISE_DEFINITIONS).filter((e) => e.category === cat).length;
+                return (
+                  <button
+                    key={cat}
+                    onClick={() => setSelectedCategory(cat)}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 ${
+                      selectedCategory === cat
+                        ? 'bg-[#7b39fc] text-white'
+                        : 'bg-white/5 text-slate-400 hover:text-white border border-white/5'
+                    }`}
+                  >
+                    <span>{cat}</span>
+                    <span className="text-[10px] opacity-75 font-mono">({count})</span>
+                  </button>
+                );
+              })}
             </div>
 
             {/* Search Input */}
@@ -505,78 +551,112 @@ export const FitnessView: React.FC<FitnessViewProps> = ({ onNavigate, initialExe
             </div>
           </div>
 
-          {/* Exercise Cards Grid (12 items) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {filteredExercises.map((ex) => {
-              return (
-                <div
-                  key={ex.id}
-                  className="p-5 rounded-3xl border border-white/10 bg-white/[0.02] backdrop-blur-md flex flex-col justify-between hover:border-[#7b39fc]/50 transition group space-y-4"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-[#c084fc] bg-[#7b39fc]/10 px-2.5 py-0.5 rounded-full border border-[#7b39fc]/20">
-                        {ex.badge}
-                      </span>
-                      <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md ${
-                        ex.difficulty === 'Beginner'
-                          ? 'bg-emerald-950/40 text-emerald-400 border border-emerald-500/30'
-                          : ex.difficulty === 'Intermediate'
-                          ? 'bg-amber-950/40 text-amber-400 border border-amber-500/30'
-                          : 'bg-red-950/40 text-red-400 border border-red-500/30'
-                      }`}>
-                        {ex.difficulty}
+          {/* Divided Workout Sections */}
+          {filteredExercises.length === 0 ? (
+            <div className="p-10 rounded-3xl border border-white/10 bg-white/[0.02] text-center text-xs text-slate-400">
+              No exercises matched "{searchQuery}" in {selectedCategory}. Try clearing filters.
+            </div>
+          ) : (
+            <div className="space-y-8">
+              {WORKOUT_SECTIONS.map((section) => {
+                const sectionExercises = filteredExercises.filter(
+                  (ex) => ex.category && section.categories.includes(ex.category)
+                );
+                if (sectionExercises.length === 0) return null;
+
+                return (
+                  <section key={section.id} className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className="w-2.5 h-6 rounded-full"
+                          style={{ backgroundColor: section.accentColor }}
+                        />
+                        <div>
+                          <h2 className="text-lg font-extrabold text-white tracking-tight">
+                            {section.title}
+                          </h2>
+                          <p className="text-[11px] text-slate-400">{section.subtitle}</p>
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold font-mono bg-white/5 border border-white/10 text-slate-300">
+                        {sectionExercises.length} Exercise{sectionExercises.length > 1 ? 's' : ''}
                       </span>
                     </div>
 
-                    <h3 className="text-lg font-bold text-white group-hover:text-[#c084fc] transition-colors">
-                      {ex.name}
-                    </h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                      {sectionExercises.map((ex) => (
+                        <div
+                          key={ex.id}
+                          className="p-5 rounded-3xl border border-white/10 bg-white/[0.02] backdrop-blur-md flex flex-col justify-between hover:border-[#7b39fc]/50 transition group space-y-4"
+                        >
+                          <div className="space-y-3">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[11px] font-bold text-[#c084fc] bg-[#7b39fc]/10 px-2.5 py-0.5 rounded-full border border-[#7b39fc]/20">
+                                {ex.badge}
+                              </span>
+                              <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md ${
+                                ex.difficulty === 'Beginner'
+                                  ? 'bg-emerald-950/40 text-emerald-400 border border-emerald-500/30'
+                                  : ex.difficulty === 'Intermediate'
+                                  ? 'bg-amber-950/40 text-amber-400 border border-amber-500/30'
+                                  : 'bg-red-950/40 text-red-400 border border-red-500/30'
+                              }`}>
+                                {ex.difficulty}
+                              </span>
+                            </div>
 
-                    <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">
-                      {ex.description}
-                    </p>
+                            <h3 className="text-lg font-bold text-white group-hover:text-[#c084fc] transition-colors">
+                              {ex.name}
+                            </h3>
 
-                    {/* Target Muscle Pills */}
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {ex.primaryMuscles.map((m) => (
-                        <span key={m} className="px-2 py-0.5 rounded-md bg-white/5 text-[10px] text-slate-300 font-medium">
-                          {m}
-                        </span>
+                            <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">
+                              {ex.description}
+                            </p>
+
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                              {ex.primaryMuscles.map((m) => (
+                                <span key={m} className="px-2 py-0.5 rounded-md bg-white/5 text-[10px] text-slate-300 font-medium">
+                                  {m}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="pt-3 border-t border-white/5 flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-slate-400 font-medium flex items-center gap-1">
+                              <Flame className="w-3.5 h-3.5 text-amber-400" />
+                              <span>~{ex.caloriesPerRep} kcal/rep</span>
+                            </span>
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => setSelectedGuideExercise(ex)}
+                                className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/5 hover:bg-white/10 text-white transition"
+                              >
+                                Guide
+                              </button>
+
+                              <button
+                                onClick={() => {
+                                  setTrackedExercise(ex.id);
+                                  setActiveTab('live-coach');
+                                }}
+                                className="btn-purple px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 shadow-md shadow-[#7b39fc]/20"
+                              >
+                                <Play className="w-3 h-3 fill-current" />
+                                <span>AI Coach</span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
                       ))}
                     </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-white/5 flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-slate-400 font-medium flex items-center gap-1">
-                      <Flame className="w-3.5 h-3.5 text-amber-400" />
-                      <span>~{ex.caloriesPerRep} kcal/rep</span>
-                    </span>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => setSelectedGuideExercise(ex)}
-                        className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/5 hover:bg-white/10 text-white transition"
-                      >
-                        Guide
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          setTrackedExercise(ex.id);
-                          setActiveTab('live-coach');
-                        }}
-                        className="btn-purple px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 shadow-md shadow-[#7b39fc]/20"
-                      >
-                        <Play className="w-3 h-3 fill-current" />
-                        <span>AI Coach</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                  </section>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -585,7 +665,7 @@ export const FitnessView: React.FC<FitnessViewProps> = ({ onNavigate, initialExe
         <div className="space-y-6">
           {/* Top Configuration Bar */}
           <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/10 flex flex-wrap items-center justify-between gap-4">
-            {/* Exercise Selector (All 12 Exercises) */}
+            {/* Exercise Selector Grouped By Workout Section */}
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs text-slate-400 font-bold uppercase tracking-wider">Exercise:</span>
               <select
@@ -596,10 +676,16 @@ export const FitnessView: React.FC<FitnessViewProps> = ({ onNavigate, initialExe
                 }}
                 className="bg-black/60 border border-[#7b39fc]/50 rounded-xl px-3 py-1.5 text-xs font-bold text-white focus:outline-none focus:border-[#7b39fc]"
               >
-                {Object.values(EXERCISE_DEFINITIONS).map((ex) => (
-                  <option key={ex.id} value={ex.id}>
-                    {ex.name} ({ex.badge})
-                  </option>
+                {WORKOUT_SECTIONS.map((sec) => (
+                  <optgroup key={sec.id} label={sec.title}>
+                    {Object.values(EXERCISE_DEFINITIONS)
+                      .filter((ex) => ex.category && sec.categories.includes(ex.category))
+                      .map((ex) => (
+                        <option key={ex.id} value={ex.id}>
+                          {ex.name} ({ex.badge})
+                        </option>
+                      ))}
+                  </optgroup>
                 ))}
               </select>
 

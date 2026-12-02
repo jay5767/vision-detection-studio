@@ -6,6 +6,7 @@ export const EXERCISE_DEFINITIONS: Record<ExerciseType, ExerciseInfo> = {
     id: 'squats',
     name: 'Squats',
     badge: 'Legs & Glutes',
+    category: 'Legs',
     difficulty: 'Beginner',
     primaryMuscles: ['Quadriceps', 'Hamstrings', 'Glutes', 'Core'],
     caloriesPerRep: 0.32,
@@ -31,6 +32,7 @@ export const EXERCISE_DEFINITIONS: Record<ExerciseType, ExerciseInfo> = {
     id: 'pushups',
     name: 'Push-ups',
     badge: 'Chest & Arms',
+    category: 'Chest',
     difficulty: 'Intermediate',
     primaryMuscles: ['Chest (Pectorals)', 'Triceps', 'Anterior Deltoids', 'Core'],
     caloriesPerRep: 0.38,
@@ -56,6 +58,7 @@ export const EXERCISE_DEFINITIONS: Record<ExerciseType, ExerciseInfo> = {
     id: 'bicep_curls',
     name: 'Bicep Curls',
     badge: 'Arms & Biceps',
+    category: 'Arms',
     difficulty: 'Beginner',
     primaryMuscles: ['Biceps Brachii', 'Brachialis', 'Forearms'],
     caloriesPerRep: 0.22,
@@ -81,6 +84,7 @@ export const EXERCISE_DEFINITIONS: Record<ExerciseType, ExerciseInfo> = {
     id: 'jumping_jacks',
     name: 'Jumping Jacks',
     badge: 'Cardio & Agility',
+    category: 'Cardio',
     difficulty: 'Beginner',
     primaryMuscles: ['Calves', 'Deltoids', 'Core', 'Cardiovascular System'],
     caloriesPerRep: 0.20,
@@ -106,6 +110,7 @@ export const EXERCISE_DEFINITIONS: Record<ExerciseType, ExerciseInfo> = {
     id: 'shoulder_press',
     name: 'Shoulder Press',
     badge: 'Deltoids & Traps',
+    category: 'Arms',
     difficulty: 'Intermediate',
     primaryMuscles: ['Anterior & Lateral Deltoids', 'Triceps', 'Upper Trapezius'],
     caloriesPerRep: 0.35,
@@ -130,6 +135,7 @@ export const EXERCISE_DEFINITIONS: Record<ExerciseType, ExerciseInfo> = {
     id: 'plank',
     name: 'Plank Hold',
     badge: 'Core & Stability',
+    category: 'Core',
     difficulty: 'Beginner',
     primaryMuscles: ['Rectus Abdominis', 'Transverse Abdominis', 'Obliques', 'Shoulders'],
     caloriesPerRep: 0.15, // per second
@@ -155,6 +161,7 @@ export const EXERCISE_DEFINITIONS: Record<ExerciseType, ExerciseInfo> = {
     id: 'lunge',
     name: 'Walking Lunges',
     badge: 'Unilateral Legs',
+    category: 'Legs',
     difficulty: 'Intermediate',
     primaryMuscles: ['Quadriceps', 'Glutes', 'Hamstrings', 'Calves'],
     caloriesPerRep: 0.35,
@@ -180,6 +187,7 @@ export const EXERCISE_DEFINITIONS: Record<ExerciseType, ExerciseInfo> = {
     id: 'deadlift',
     name: 'Romanian Deadlift',
     badge: 'Posterior Chain',
+    category: 'Legs',
     difficulty: 'Intermediate',
     primaryMuscles: ['Hamstrings', 'Gluteus Maximus', 'Erector Spinae', 'Lats'],
     caloriesPerRep: 0.45,
@@ -205,6 +213,7 @@ export const EXERCISE_DEFINITIONS: Record<ExerciseType, ExerciseInfo> = {
     id: 'burpee',
     name: 'Burpees',
     badge: 'Full Body Metabolic',
+    category: 'Full Body',
     difficulty: 'Advanced',
     primaryMuscles: ['Chest', 'Quadriceps', 'Core', 'Cardiovascular System'],
     caloriesPerRep: 0.75,
@@ -230,6 +239,7 @@ export const EXERCISE_DEFINITIONS: Record<ExerciseType, ExerciseInfo> = {
     id: 'crunch',
     name: 'Abdominal Crunches',
     badge: 'Upper Abs',
+    category: 'Core',
     difficulty: 'Beginner',
     primaryMuscles: ['Rectus Abdominis', 'Obliques'],
     caloriesPerRep: 0.18,
@@ -255,6 +265,7 @@ export const EXERCISE_DEFINITIONS: Record<ExerciseType, ExerciseInfo> = {
     id: 'mountain_climber',
     name: 'Mountain Climbers',
     badge: 'Cardio Core',
+    category: 'Cardio',
     difficulty: 'Intermediate',
     primaryMuscles: ['Hip Flexors', 'Abdominals', 'Deltoids', 'Quadriceps'],
     caloriesPerRep: 0.28,
@@ -280,6 +291,7 @@ export const EXERCISE_DEFINITIONS: Record<ExerciseType, ExerciseInfo> = {
     id: 'glute_bridge',
     name: 'Glute Bridges',
     badge: 'Glutes & Pelvis',
+    category: 'Legs',
     difficulty: 'Beginner',
     primaryMuscles: ['Gluteus Maximus', 'Hamstrings', 'Transverse Abdominis'],
     caloriesPerRep: 0.25,
@@ -580,23 +592,197 @@ export class RepTracker {
   }
 }
 
-// Web Audio API Synth Sound Generator & Voice Coach
+export interface GymSoundOption {
+  id: string;
+  label: string;
+  url: string | null; // null = built-in Web Audio / Speech
+}
+
+export interface GymSoundPack {
+  id: string;
+  name: string;
+  badge: string;
+  repSoundId: string;
+  motivationSoundId: string;
+}
+
+export const PERMANENT_SET_COMPLETE_SOUND = {
+  id: 'respect',
+  label: 'Respect+ Mission Passed (Permanent)',
+  url: '/audio/gym/respect-mission.mp3'
+};
+
+export const GYM_REP_SOUND_OPTIONS: GymSoundOption[] = [
+  { id: 'yes-whip', label: 'Yes! Whip Snap', url: '/audio/gym/yes-whip.mp3' },
+  { id: 'rizz', label: 'Rizz Chime', url: '/audio/rizz-rep.mp3' },
+  { id: 'dramatic-sting', label: 'Dramatic Sting', url: '/audio/gym/dramatic-sting.mp3' },
+  { id: 'rena-alaap', label: 'Re Na Alaap', url: '/audio/gym/rena-alaap.mp3' },
+  { id: 'synth', label: 'Clean Synth Ding', url: null }
+];
+
+export const GYM_MOTIVATION_SOUND_OPTIONS: GymSoundOption[] = [
+  { id: 'soya-kyun-hai-tu', label: 'Soya Kyun Hai Tu (Uth Ja!)', url: '/audio/gym/soya-kyun-hai-tu.mp3' },
+  { id: 'shabaash-beta', label: 'Shabaash Beta!', url: '/audio/shabaash-beta.mp3' },
+  { id: 'dramatic-sting', label: 'Dramatic Sting', url: '/audio/gym/dramatic-sting.mp3' },
+  { id: 'rena-alaap', label: 'Re Na Alaap', url: '/audio/gym/rena-alaap.mp3' },
+  { id: 'yes-whip', label: 'Yes! Whip Snap', url: '/audio/gym/yes-whip.mp3' },
+  { id: 'speech', label: 'AI Voice Coach Only', url: null }
+];
+
+export const GYM_SOUND_PACKS: GymSoundPack[] = [
+  {
+    id: 'meme-mode',
+    name: 'Meme Grind Pack',
+    badge: 'Viral',
+    repSoundId: 'yes-whip',
+    motivationSoundId: 'soya-kyun-hai-tu'
+  },
+  {
+    id: 'desi-hype',
+    name: 'Desi Hype Pack',
+    badge: 'Rizz + Shabaash',
+    repSoundId: 'rizz',
+    motivationSoundId: 'shabaash-beta'
+  },
+  {
+    id: 'drama-alaap',
+    name: 'Cinema Drama Pack',
+    badge: 'Dramatic',
+    repSoundId: 'dramatic-sting',
+    motivationSoundId: 'rena-alaap'
+  },
+  {
+    id: 'clean-pro',
+    name: 'Clean Gym Pro',
+    badge: 'Minimal',
+    repSoundId: 'synth',
+    motivationSoundId: 'speech'
+  }
+];
+
+// Web Audio API Synth Sound Generator, Sound Packs & Voice Coach
 class FitnessAudioCoach {
   private audioCtx: AudioContext | null = null;
   private voiceEnabled: boolean = true;
   private customAudioMap: Map<string, HTMLAudioElement> = new Map();
+  private presetAudioCache: Map<string, HTMLAudioElement> = new Map();
+  private activePlaybackEl: HTMLAudioElement | null = null;
   private lastSpokenTime: number = 0;
+
+  private activePackId: string = 'meme-mode';
+  private activeRepSoundId: string = 'yes-whip';
+  private activeMotivationSoundId: string = 'soya-kyun-hai-tu';
 
   constructor() {
     if (typeof window !== 'undefined' && typeof Audio !== 'undefined') {
-      const repAudio = new Audio('/audio/rizz-rep.mp3');
-      repAudio.preload = 'auto';
-      this.customAudioMap.set('rep', repAudio);
+      try {
+        const saved = localStorage.getItem('omnivision_gym_sfx_prefs');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed.packId) this.activePackId = parsed.packId;
+          if (parsed.repSoundId) this.activeRepSoundId = parsed.repSoundId;
+          if (parsed.motivationSoundId) this.activeMotivationSoundId = parsed.motivationSoundId;
+        }
+      } catch {
+        // ignore storage errors
+      }
 
-      const completeAudio = new Audio('/audio/shabaash-beta.mp3');
-      completeAudio.preload = 'auto';
-      this.customAudioMap.set('complete', completeAudio);
+      // Preload permanent Respect+ set completion audio and built-in pack options
+      this.getOrLoadAudio(PERMANENT_SET_COMPLETE_SOUND.url);
+      GYM_REP_SOUND_OPTIONS.forEach((opt) => {
+        if (opt.url) this.getOrLoadAudio(opt.url);
+      });
+      GYM_MOTIVATION_SOUND_OPTIONS.forEach((opt) => {
+        if (opt.url) this.getOrLoadAudio(opt.url);
+      });
     }
+  }
+
+  private persistPrefs() {
+    try {
+      localStorage.setItem(
+        'omnivision_gym_sfx_prefs',
+        JSON.stringify({
+          packId: this.activePackId,
+          repSoundId: this.activeRepSoundId,
+          motivationSoundId: this.activeMotivationSoundId
+        })
+      );
+    } catch {
+      // ignore
+    }
+  }
+
+  private getOrLoadAudio(url: string): HTMLAudioElement | null {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+    let el = this.presetAudioCache.get(url);
+    if (!el) {
+      el = new Audio(url);
+      el.preload = 'auto';
+      this.presetAudioCache.set(url, el);
+    }
+    return el;
+  }
+
+  private playAudioElement(el: HTMLAudioElement | null, interruptCurrent: boolean = true) {
+    if (!el) return;
+    try {
+      if (interruptCurrent && this.activePlaybackEl && this.activePlaybackEl !== el) {
+        this.activePlaybackEl.pause();
+        this.activePlaybackEl.currentTime = 0;
+      }
+      el.currentTime = 0;
+      this.activePlaybackEl = el;
+      el.play().catch(() => {});
+    } catch {
+      // ignore
+    }
+  }
+
+  public stopAllAudio() {
+    if (this.activePlaybackEl) {
+      try {
+        this.activePlaybackEl.pause();
+        this.activePlaybackEl.currentTime = 0;
+      } catch {}
+      this.activePlaybackEl = null;
+    }
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
+  public getSelectionState() {
+    return {
+      packId: this.activePackId,
+      repSoundId: this.activeRepSoundId,
+      motivationSoundId: this.activeMotivationSoundId
+    };
+  }
+
+  public applySoundPack(packId: string) {
+    const pack = GYM_SOUND_PACKS.find((p) => p.id === packId);
+    if (!pack) return;
+    this.activePackId = pack.id;
+    this.activeRepSoundId = pack.repSoundId;
+    this.activeMotivationSoundId = pack.motivationSoundId;
+    this.customAudioMap.delete('rep');
+    this.customAudioMap.delete('motivation');
+    this.persistPrefs();
+  }
+
+  public setRepSoundId(soundId: string) {
+    this.activeRepSoundId = soundId;
+    this.activePackId = 'custom';
+    this.customAudioMap.delete('rep');
+    this.persistPrefs();
+  }
+
+  public setMotivationSoundId(soundId: string) {
+    this.activeMotivationSoundId = soundId;
+    this.activePackId = 'custom';
+    this.customAudioMap.delete('motivation');
+    this.persistPrefs();
   }
 
   private getAudioContext(): AudioContext | null {
@@ -613,13 +799,17 @@ class FitnessAudioCoach {
     return this.audioCtx;
   }
 
-  // Play high energy synth chime on rep
+  // Play selected rep completion SFX (or uploaded override)
   public playRepDing() {
-    // Check if custom rep audio uploaded
     const custom = this.customAudioMap.get('rep');
     if (custom) {
-      custom.currentTime = 0;
-      custom.play().catch(() => {});
+      this.playAudioElement(custom, false);
+      return;
+    }
+
+    const opt = GYM_REP_SOUND_OPTIONS.find((o) => o.id === this.activeRepSoundId);
+    if (opt?.url) {
+      this.playAudioElement(this.getOrLoadAudio(opt.url), false);
       return;
     }
 
@@ -647,12 +837,28 @@ class FitnessAudioCoach {
     }
   }
 
-  // Play motivational celebration on goal reached
-  public playCelebrationFanfare() {
-    const custom = this.customAudioMap.get('complete');
+  // Play selected milestone cheer SFX / motivation clip
+  public playMilestoneMotivation(repNumber?: number) {
+    const custom = this.customAudioMap.get('motivation');
     if (custom) {
-      custom.currentTime = 0;
-      custom.play().catch(() => {});
+      this.playAudioElement(custom, true);
+      return;
+    }
+
+    const opt = GYM_MOTIVATION_SOUND_OPTIONS.find((o) => o.id === this.activeMotivationSoundId);
+    if (opt?.url) {
+      this.playAudioElement(this.getOrLoadAudio(opt.url), true);
+      return;
+    }
+
+    this.speakMotivation(repNumber ? `Rep ${repNumber}! Keep pushing!` : "Let's go! Keep pushing!");
+  }
+
+  // Permanent "Respect+" set completion celebration fanfare
+  public playCelebrationFanfare() {
+    const respectAudio = this.getOrLoadAudio(PERMANENT_SET_COMPLETE_SOUND.url);
+    if (respectAudio) {
+      this.playAudioElement(respectAudio, true);
       return;
     }
 
@@ -660,7 +866,7 @@ class FitnessAudioCoach {
     if (!ctx) return;
 
     try {
-      const notes = [523.25, 659.25, 783.99, 1046.5]; // C, E, G, High C
+      const notes = [523.25, 659.25, 783.99, 1046.5];
       notes.forEach((freq, idx) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
@@ -692,10 +898,9 @@ class FitnessAudioCoach {
 
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(message);
-    utterance.rate = 1.15; // Upbeat tempo
+    utterance.rate = 1.15;
     utterance.pitch = 1.1;
 
-    // Pick a natural English voice if available
     const voices = window.speechSynthesis.getVoices();
     const englishVoice = voices.find((v) => v.lang.startsWith('en') && (v.name.includes('Google') || v.name.includes('Natural') || v.name.includes('Samantha')));
     if (englishVoice) {
@@ -705,11 +910,14 @@ class FitnessAudioCoach {
     window.speechSynthesis.speak(utterance);
   }
 
-  // Set custom uploaded MP3 audio
+  // Set custom uploaded MP3 audio (rep or motivation; set complete stays Respect+)
   public setCustomAudio(type: 'rep' | 'motivation' | 'complete', file: File) {
+    if (type === 'complete') return; // Permanent Respect+ for set completion
     const url = URL.createObjectURL(file);
     const audio = new Audio(url);
     this.customAudioMap.set(type, audio);
+    this.activePackId = 'custom';
+    this.persistPrefs();
   }
 
   public setVoiceEnabled(enabled: boolean) {

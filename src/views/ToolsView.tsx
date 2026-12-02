@@ -148,6 +148,68 @@ function formatConvertedNumber(n: number): string {
   return parseFloat(n.toFixed(4)).toString();
 }
 
+interface BufferedNumberInputProps {
+  value: number;
+  min: number;
+  max: number;
+  precision?: number;
+  onCommit: (val: number) => void;
+  className?: string;
+}
+
+const BufferedNumberInput: React.FC<BufferedNumberInputProps> = ({
+  value,
+  min,
+  max,
+  precision = 1,
+  onCommit,
+  className = ''
+}) => {
+  const formatVal = (v: number) => {
+    const rounded = parseFloat(v.toFixed(precision));
+    return Number.isFinite(rounded) ? String(rounded) : '0';
+  };
+
+  const [draft, setDraft] = useState<string>(() => formatVal(value));
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) {
+      setDraft(formatVal(value));
+    }
+  }, [value, focused, precision]);
+
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      value={draft}
+      onFocus={() => setFocused(true)}
+      onChange={(e) => {
+        const raw = e.target.value;
+        if (!/^-?\d*\.?\d*$/.test(raw)) return;
+        setDraft(raw);
+        const parsed = parseFloat(raw);
+        if (Number.isFinite(parsed) && parsed >= min && parsed <= max) {
+          onCommit(parsed);
+        }
+      }}
+      onBlur={() => {
+        setFocused(false);
+        const parsed = parseFloat(draft);
+        if (!Number.isFinite(parsed)) {
+          setDraft(formatVal(value));
+          return;
+        }
+        const clamped = Math.max(min, Math.min(max, parsed));
+        onCommit(clamped);
+        setDraft(formatVal(clamped));
+      }}
+      className={className}
+    />
+  );
+};
+
 export const ToolsView: React.FC<ToolsViewProps> = ({ onNavigate }) => {
   const [activeTool, setActiveTool] = useState<'bmi' | 'units' | 'calorie' | 'timer' | 'tracker'>('bmi');
 
@@ -186,16 +248,24 @@ export const ToolsView: React.FC<ToolsViewProps> = ({ onNavigate }) => {
   };
 
   // Derived BMI & Multi-Unit conversions
-  const safeHeightCm = Math.max(80, Math.min(250, heightCm));
-  const safeWeightKg = Math.max(20, Math.min(250, weightKg));
+  const safeHeightCm = Math.max(80, Math.min(250, Number.isFinite(heightCm) ? heightCm : 175));
+  const safeWeightKg = Math.max(20, Math.min(250, Number.isFinite(weightKg) ? weightKg : 70));
   const heightM = safeHeightCm / 100;
   const totalInches = safeHeightCm / 2.54;
-  const heightFeet = Math.floor(totalInches / 12);
-  const heightRemInches = Math.round((totalInches - heightFeet * 12) * 10) / 10;
+  let heightFeet = Math.floor((totalInches + 1e-6) / 12);
+  let heightRemInches = Math.round((totalInches - heightFeet * 12) * 10) / 10;
+  if (heightRemInches >= 12) {
+    heightFeet += 1;
+    heightRemInches = 0;
+  }
   const weightLbs = parseFloat((safeWeightKg * 2.20462262).toFixed(1));
   const totalStone = safeWeightKg / 6.35029318;
-  const weightStones = Math.floor(totalStone);
-  const weightStoneLbs = parseFloat(((totalStone - weightStones) * 14).toFixed(1));
+  let weightStones = Math.floor(totalStone + 1e-6);
+  let weightStoneLbs = Math.round((totalStone - weightStones) * 14 * 10) / 10;
+  if (weightStoneLbs >= 14) {
+    weightStones += 1;
+    weightStoneLbs = 0;
+  }
 
   const bmiValue = parseFloat((safeWeightKg / (heightM * heightM)).toFixed(1));
   const bmiPrime = parseFloat((bmiValue / 25).toFixed(2));
@@ -497,18 +567,17 @@ export const ToolsView: React.FC<ToolsViewProps> = ({ onNavigate }) => {
                     type="range"
                     min={100}
                     max={230}
-                    value={Math.round(heightCm)}
+                    value={Math.round(safeHeightCm)}
                     onChange={(e) => setHeightCm(parseFloat(e.target.value) || 175)}
                     className="flex-1 accent-[#7b39fc] bg-white/10 h-2 rounded-lg appearance-none cursor-pointer"
                   />
-                  <input
-                    type="number"
+                  <BufferedNumberInput
+                    value={safeHeightCm}
                     min={80}
                     max={250}
-                    step={0.5}
-                    value={parseFloat(heightCm.toFixed(1))}
-                    onChange={(e) => setHeightCm(Math.max(80, Math.min(250, parseFloat(e.target.value) || 0)))}
-                    className="w-24 bg-black/60 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-mono text-purple-300 text-right"
+                    precision={1}
+                    onCommit={setHeightCm}
+                    className="w-24 bg-black/60 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-mono text-purple-300 text-right focus:outline-none focus:border-[#7b39fc]"
                   />
                   <span className="text-xs font-mono text-slate-400">cm</span>
                 </div>
@@ -525,14 +594,13 @@ export const ToolsView: React.FC<ToolsViewProps> = ({ onNavigate }) => {
                     onChange={(e) => setHeightCm((parseFloat(e.target.value) || 1.75) * 100)}
                     className="flex-1 accent-[#7b39fc] bg-white/10 h-2 rounded-lg appearance-none cursor-pointer"
                   />
-                  <input
-                    type="number"
+                  <BufferedNumberInput
+                    value={heightM}
                     min={0.8}
                     max={2.5}
-                    step={0.01}
-                    value={parseFloat(heightM.toFixed(2))}
-                    onChange={(e) => setHeightCm(Math.max(80, Math.min(250, (parseFloat(e.target.value) || 0) * 100)))}
-                    className="w-24 bg-black/60 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-mono text-purple-300 text-right"
+                    precision={2}
+                    onCommit={(m) => setHeightCm(m * 100)}
+                    className="w-24 bg-black/60 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-mono text-purple-300 text-right focus:outline-none focus:border-[#7b39fc]"
                   />
                   <span className="text-xs font-mono text-slate-400">m</span>
                 </div>
@@ -541,30 +609,23 @@ export const ToolsView: React.FC<ToolsViewProps> = ({ onNavigate }) => {
               {heightUnit === 'ftin' && (
                 <div className="grid grid-cols-2 gap-3">
                   <div className="flex items-center gap-2 bg-black/50 border border-white/10 rounded-xl px-3 py-2">
-                    <input
-                      type="number"
-                      min={3}
-                      max={8}
+                    <BufferedNumberInput
                       value={heightFeet}
-                      onChange={(e) => {
-                        const f = Math.max(3, Math.min(8, parseInt(e.target.value || '0', 10)));
-                        setHeightCm((f * 12 + heightRemInches) * 2.54);
-                      }}
+                      min={2}
+                      max={8}
+                      precision={0}
+                      onCommit={(f) => setHeightCm((Math.round(f) * 12 + heightRemInches) * 2.54)}
                       className="w-full bg-transparent text-sm font-mono font-bold text-purple-300 focus:outline-none"
                     />
                     <span className="text-xs text-slate-400 font-mono">ft</span>
                   </div>
                   <div className="flex items-center gap-2 bg-black/50 border border-white/10 rounded-xl px-3 py-2">
-                    <input
-                      type="number"
+                    <BufferedNumberInput
+                      value={heightRemInches}
                       min={0}
                       max={11.9}
-                      step={0.5}
-                      value={heightRemInches}
-                      onChange={(e) => {
-                        const inc = Math.max(0, Math.min(11.9, parseFloat(e.target.value || '0')));
-                        setHeightCm((heightFeet * 12 + inc) * 2.54);
-                      }}
+                      precision={1}
+                      onCommit={(inc) => setHeightCm((heightFeet * 12 + inc) * 2.54)}
                       className="w-full bg-transparent text-sm font-mono font-bold text-purple-300 focus:outline-none"
                     />
                     <span className="text-xs text-slate-400 font-mono">in</span>
@@ -583,14 +644,13 @@ export const ToolsView: React.FC<ToolsViewProps> = ({ onNavigate }) => {
                     onChange={(e) => setHeightCm((parseFloat(e.target.value) || 69) * 2.54)}
                     className="flex-1 accent-[#7b39fc] bg-white/10 h-2 rounded-lg appearance-none cursor-pointer"
                   />
-                  <input
-                    type="number"
+                  <BufferedNumberInput
+                    value={totalInches}
                     min={32}
                     max={98}
-                    step={0.5}
-                    value={parseFloat(totalInches.toFixed(1))}
-                    onChange={(e) => setHeightCm(Math.max(80, Math.min(250, (parseFloat(e.target.value) || 0) * 2.54)))}
-                    className="w-24 bg-black/60 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-mono text-purple-300 text-right"
+                    precision={1}
+                    onCommit={(inc) => setHeightCm(inc * 2.54)}
+                    className="w-24 bg-black/60 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-mono text-purple-300 text-right focus:outline-none focus:border-[#7b39fc]"
                   />
                   <span className="text-xs font-mono text-slate-400">in</span>
                 </div>
@@ -633,18 +693,17 @@ export const ToolsView: React.FC<ToolsViewProps> = ({ onNavigate }) => {
                     type="range"
                     min={30}
                     max={180}
-                    value={Math.round(weightKg)}
+                    value={Math.round(safeWeightKg)}
                     onChange={(e) => setWeightKg(parseFloat(e.target.value) || 70)}
                     className="flex-1 accent-[#7b39fc] bg-white/10 h-2 rounded-lg appearance-none cursor-pointer"
                   />
-                  <input
-                    type="number"
+                  <BufferedNumberInput
+                    value={safeWeightKg}
                     min={20}
                     max={250}
-                    step={0.5}
-                    value={parseFloat(weightKg.toFixed(1))}
-                    onChange={(e) => setWeightKg(Math.max(20, Math.min(250, parseFloat(e.target.value) || 0)))}
-                    className="w-24 bg-black/60 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-mono text-purple-300 text-right"
+                    precision={1}
+                    onCommit={setWeightKg}
+                    className="w-24 bg-black/60 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-mono text-purple-300 text-right focus:outline-none focus:border-[#7b39fc]"
                   />
                   <span className="text-xs font-mono text-slate-400">kg</span>
                 </div>
@@ -660,14 +719,13 @@ export const ToolsView: React.FC<ToolsViewProps> = ({ onNavigate }) => {
                     onChange={(e) => setWeightKg((parseFloat(e.target.value) || 154) / 2.20462262)}
                     className="flex-1 accent-[#7b39fc] bg-white/10 h-2 rounded-lg appearance-none cursor-pointer"
                   />
-                  <input
-                    type="number"
+                  <BufferedNumberInput
+                    value={weightLbs}
                     min={45}
                     max={550}
-                    step={0.5}
-                    value={weightLbs}
-                    onChange={(e) => setWeightKg(Math.max(20, Math.min(250, (parseFloat(e.target.value) || 0) / 2.20462262)))}
-                    className="w-24 bg-black/60 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-mono text-purple-300 text-right"
+                    precision={1}
+                    onCommit={(lbs) => setWeightKg(lbs / 2.20462262)}
+                    className="w-24 bg-black/60 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-mono text-purple-300 text-right focus:outline-none focus:border-[#7b39fc]"
                   />
                   <span className="text-xs font-mono text-slate-400">lbs</span>
                 </div>
@@ -676,30 +734,23 @@ export const ToolsView: React.FC<ToolsViewProps> = ({ onNavigate }) => {
               {weightUnit === 'st' && (
                 <div className="grid grid-cols-2 gap-3">
                   <div className="flex items-center gap-2 bg-black/50 border border-white/10 rounded-xl px-3 py-2">
-                    <input
-                      type="number"
-                      min={4}
-                      max={35}
+                    <BufferedNumberInput
                       value={weightStones}
-                      onChange={(e) => {
-                        const st = Math.max(4, Math.min(35, parseInt(e.target.value || '0', 10)));
-                        setWeightKg((st * 14 + weightStoneLbs) * 0.45359237);
-                      }}
+                      min={3}
+                      max={35}
+                      precision={0}
+                      onCommit={(st) => setWeightKg((Math.round(st) * 14 + weightStoneLbs) * 0.45359237)}
                       className="w-full bg-transparent text-sm font-mono font-bold text-purple-300 focus:outline-none"
                     />
                     <span className="text-xs text-slate-400 font-mono">st</span>
                   </div>
                   <div className="flex items-center gap-2 bg-black/50 border border-white/10 rounded-xl px-3 py-2">
-                    <input
-                      type="number"
+                    <BufferedNumberInput
+                      value={weightStoneLbs}
                       min={0}
                       max={13.9}
-                      step={0.5}
-                      value={weightStoneLbs}
-                      onChange={(e) => {
-                        const lb = Math.max(0, Math.min(13.9, parseFloat(e.target.value || '0')));
-                        setWeightKg((weightStones * 14 + lb) * 0.45359237);
-                      }}
+                      precision={1}
+                      onCommit={(lb) => setWeightKg((weightStones * 14 + lb) * 0.45359237)}
                       className="w-full bg-transparent text-sm font-mono font-bold text-purple-300 focus:outline-none"
                     />
                     <span className="text-xs text-slate-400 font-mono">lbs</span>
@@ -868,7 +919,8 @@ export const ToolsView: React.FC<ToolsViewProps> = ({ onNavigate }) => {
             {/* Direct From -> To Converter Row */}
             {(() => {
               const catInfo = UNIT_CATEGORIES[unitCategory];
-              const numericVal = parseFloat(convInput || '0');
+              const parsedInput = parseFloat(convInput);
+              const numericVal = Number.isFinite(parsedInput) ? parsedInput : 0;
               const converted = convertUnitValue(unitCategory, numericVal, convFromUnit, convToUnit);
               const fromDef = catInfo.units.find((u) => u.id === convFromUnit) || catInfo.units[0];
               const toDef = catInfo.units.find((u) => u.id === convToUnit) || catInfo.units[0];
@@ -880,10 +932,15 @@ export const ToolsView: React.FC<ToolsViewProps> = ({ onNavigate }) => {
                       <label className="text-[11px] text-slate-400 font-bold block">Value &amp; From Unit</label>
                       <div className="flex gap-2">
                         <input
-                          type="number"
-                          step="any"
+                          type="text"
+                          inputMode="decimal"
                           value={convInput}
-                          onChange={(e) => setConvInput(e.target.value)}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            if (/^-?\d*\.?\d*$/.test(raw)) {
+                              setConvInput(raw);
+                            }
+                          }}
                           className="w-1/2 bg-black/70 border border-white/15 rounded-xl px-3 py-2 text-sm font-mono font-bold text-white focus:outline-none focus:border-[#7b39fc]"
                         />
                         <select
