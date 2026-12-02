@@ -17,7 +17,9 @@ import {
   AlertTriangle,
   ArrowRight,
   Shield,
-  Volume2
+  Volume2,
+  Upload,
+  Users
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { AppViewId } from '../components/layout/Sidebar';
@@ -32,11 +34,21 @@ import { moodDetector } from '../utils/moodDetector';
 import { gestureClassifier, GESTURE_DICTIONARY, CustomGestureResult } from '../utils/gestureClassifier';
 import { gestureEffects, GESTURE_EFFECT_CATALOG } from '../utils/gestureEffects';
 import { airStudioVisuals } from '../utils/airStudioVisuals';
+import { TEAM_MEMBERS } from '../data/teamMembers';
+import { faceIdentityMatcher, FaceMatchResult } from '../utils/faceIdentityMatcher';
+import {
+  COMMON_OBJECTS_HIGHLIGHT_LIST,
+  normalizeCommonObjectLabel,
+  extractCommonImageTags,
+  CommonObjectTag
+} from '../utils/commonObjectRecognition';
 import {
   drawFaceDetectorResults,
   drawFaceLandmarkerResults,
   drawHandResults,
   drawObjectDetectorResults,
+  drawRecognizedPersonBoxes,
+  drawReadableBadge,
   calculateAngle
 } from '../utils/drawingUtils';
 
@@ -132,9 +144,18 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
     pinky: number;
   }>({ thumb: 0, index: 0, middle: 0, ring: 0, pinky: 0 });
 
-  // Pipeline 5: Object Detector (with smart Ignore Person toggle)
+  // Pipeline 5: Object Detector (Common Everyday Objects + Team Face Recognition)
   const [detectedObjectsMap, setDetectedObjectsMap] = useState<Record<string, number>>({});
   const [ignorePersonBox, setIgnorePersonBox] = useState<boolean>(true);
+  const [recognizeTeamFaces, setRecognizeTeamFaces] = useState<boolean>(true);
+  const [announcePersonNames, setAnnouncePersonNames] = useState<boolean>(true);
+  const [enableCommonObjects, setEnableCommonObjects] = useState<boolean>(true);
+  const [recognizedTeamMatches, setRecognizedTeamMatches] = useState<FaceMatchResult[]>([]);
+  const [commonItemTags, setCommonItemTags] = useState<CommonObjectTag[]>([]);
+  const [isPhotoTesting, setIsPhotoTesting] = useState<boolean>(false);
+  const [photoTestTitle, setPhotoTestTitle] = useState<string | null>(null);
+  const [photoTestSummary, setPhotoTestSummary] = useState<{ faces: FaceMatchResult[]; objects: string[] } | null>(null);
+  const photoTestCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   // DOM References
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -161,6 +182,20 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
   showJointIndicesRef.current = showJointIndices;
   const ignorePersonBoxRef = useRef(ignorePersonBox);
   ignorePersonBoxRef.current = ignorePersonBox;
+  const recognizeTeamFacesRef = useRef(recognizeTeamFaces);
+  recognizeTeamFacesRef.current = recognizeTeamFaces;
+  const announcePersonNamesRef = useRef(announcePersonNames);
+  announcePersonNamesRef.current = announcePersonNames;
+  const enableCommonObjectsRef = useRef(enableCommonObjects);
+  enableCommonObjectsRef.current = enableCommonObjects;
+
+  // Aux detectors & caches for Object Detector + Team Face Recognition
+  const faceRecVideoRef = useRef<any>(null);
+  const commonObjClassifierRef = useRef<any>(null);
+  const lastFaceRecMsRef = useRef<number>(0);
+  const lastCommonObjMsRef = useRef<number>(0);
+  const cachedFaceMatchesRef = useRef<FaceMatchResult[]>([]);
+  const cachedCommonTagsRef = useRef<CommonObjectTag[]>([]);
 
   // Sync mood sensitivity
   useEffect(() => {
@@ -391,6 +426,11 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
 
     gestureEffects.clear();
     airStudioVisuals.reset();
+    faceIdentityMatcher.resetVotes();
+    cachedFaceMatchesRef.current = [];
+    cachedCommonTagsRef.current = [];
+    setRecognizedTeamMatches([]);
+    setCommonItemTags([]);
     lastGestureKeyRef.current = '';
     setActiveFxBanner(null);
     setFps(0);
@@ -416,6 +456,11 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
     }
     gestureEffects.clear();
     airStudioVisuals.reset();
+    faceIdentityMatcher.resetVotes();
+    cachedFaceMatchesRef.current = [];
+    cachedCommonTagsRef.current = [];
+    setRecognizedTeamMatches([]);
+    setCommonItemTags([]);
     lastGestureKeyRef.current = '';
     setActiveFxBanner(null);
 
@@ -426,6 +471,20 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
       // Pre-load secondary detector for Face Detector + Mood
       if (taskId === 'face_detector') {
         await mediapipeService.getFaceLandmarkerForMood(curSettings);
+      }
+      // Prepare team face recognition + common everyday item classifier for Object Detector
+      if (taskId === 'object_detector') {
+        cachedFaceMatchesRef.current = [];
+        cachedCommonTagsRef.current = [];
+        void Promise.allSettled([
+          faceIdentityMatcher.ensureTeamEnrolled(curSettings.delegate),
+          mediapipeService.getFaceLandmarkerForRecognition('VIDEO', curSettings.delegate).then((d) => {
+            faceRecVideoRef.current = d;
+          }),
+          mediapipeService.getCommonObjectClassifier('VIDEO', curSettings.delegate).then((c) => {
+            commonObjClassifierRef.current = c;
+          })
+        ]);
       }
       setIsModelLoading(false);
       fpsFrameCountRef.current = 0;
@@ -629,6 +688,24 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
           if (classified.rawLabel !== lastGestureKeyRef.current) {
             lastGestureKeyRef.current = classified.rawLabel;
             setCurrentGesture(classified);
+
+            if (classified.rawLabel !== 'Scanning' && !classified.rawLabel.endsWith('_fingers')) {
+              setGestureHistory((prev) => {
+                const last = prev[0];
+                if (!last || last.gesture !== classified.gesture) {
+                  const item: GestureHistoryItem = {
+                    id: Math.random().toString(36).substring(7),
+                    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+                    gesture: isFamilyFriendly && classified.isRude ? 'Rude Sign' : classified.gesture,
+                    emoji: classified.emoji,
+                    confidence: Math.round(classified.confidence * 100),
+                    isRude: classified.isRude
+                  };
+                  return [item, ...prev.slice(0, 9)];
+                }
+                return prev;
+              });
+            }
           }
 
           // Trigger Gesture Visual Effects + Sound Synthesis
@@ -651,23 +728,6 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
               isFamilyFriendly
             );
           }
-
-          // Append to timestamped history (throttle to distinct change)
-          setGestureHistory((prev) => {
-            const last = prev[0];
-            if (!last || last.gesture !== classified.gesture) {
-              const item: GestureHistoryItem = {
-                id: Math.random().toString(36).substring(7),
-                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-                gesture: isFamilyFriendly && classified.isRude ? 'Rude Sign' : classified.gesture,
-                emoji: classified.emoji,
-                confidence: Math.round(classified.confidence * 100),
-                isRude: classified.isRude
-              };
-              return [item, ...prev.slice(0, 9)];
-            }
-            return prev;
-          });
         } else if (lastGestureKeyRef.current !== '') {
           lastGestureKeyRef.current = '';
           setCurrentGesture(null);
@@ -761,27 +821,199 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
       case 'object_detector': {
         const rawDetections = result.detections || [];
         const ignorePerson = ignorePersonBoxRef.current;
-        // Smarter Object Detection: Filter below 0.55 confidence and optional person box exclusion
-        const filteredDetections = rawDetections.filter((d: any) => {
-          const score = d.categories?.[0]?.score || 0;
-          if (score < 0.55) return false;
-          const cat = (d.categories?.[0]?.categoryName || '').toLowerCase();
-          if (ignorePerson && cat === 'person') return false;
-          return true;
-        });
+        const cocoFloor = Math.min(curSettings.minConfidence, 0.36);
 
-        setDetectedCount(filteredDetections.length);
-        drawObjectDetectorResults(ctx, filteredDetections, width, height, curSettings);
+        // Normalize everyday object names & filter low-confidence noise
+        const normalizedDetections = rawDetections
+          .filter((d: any) => {
+            const score = d.categories?.[0]?.score || 0;
+            if (score < cocoFloor) return false;
+            const cat = (d.categories?.[0]?.categoryName || '').toLowerCase();
+            if (ignorePerson && cat === 'person') return false;
+            return true;
+          })
+          .map((d: any) => {
+            const topCat = d.categories?.[0];
+            if (!topCat) return d;
+            return {
+              ...d,
+              categories: [
+                { ...topCat, categoryName: normalizeCommonObjectLabel(topCat.categoryName || 'object') },
+                ...(d.categories?.slice(1) || [])
+              ]
+            };
+          });
 
-        // Count objects by category
+        // Throttled Team Face Recognition (120ms) + Voice Announcement
+        if (recognizeTeamFacesRef.current && faceRecVideoRef.current && videoRef.current) {
+          if (now - lastFaceRecMsRef.current >= 120) {
+            lastFaceRecMsRef.current = now;
+            try {
+              const faceTs = mediapipeService.getSafeTimestamp(faceRecVideoRef.current, now);
+              const faceRes = faceRecVideoRef.current.detectForVideo(videoRef.current, faceTs);
+              const matches = faceIdentityMatcher.matchFaces(
+                faceRes?.faceLandmarks || [],
+                videoRef.current,
+                width,
+                height,
+                true
+              );
+              cachedFaceMatchesRef.current = matches;
+              matches.forEach((m) => {
+                if (m.isTeamMember) {
+                  faceIdentityMatcher.announcePerson(m.name, announcePersonNamesRef.current);
+                }
+              });
+              setRecognizedTeamMatches(matches);
+            } catch {
+              // ignore frame skip
+            }
+          }
+        } else {
+          cachedFaceMatchesRef.current = [];
+        }
+
+        // Throttled Common Everyday Object Classifier (450ms) to pick up pens, eyewear, watches, etc.
+        if (enableCommonObjectsRef.current && commonObjClassifierRef.current && videoRef.current) {
+          if (now - lastCommonObjMsRef.current >= 450) {
+            lastCommonObjMsRef.current = now;
+            try {
+              const clsTs = mediapipeService.getSafeTimestamp(commonObjClassifierRef.current, now);
+              const clsRes = commonObjClassifierRef.current.classifyForVideo(videoRef.current, clsTs);
+              const tags = extractCommonImageTags(clsRes, true).slice(0, 3);
+              cachedCommonTagsRef.current = tags;
+              setCommonItemTags(tags);
+            } catch {
+              // ignore classifier skip
+            }
+          }
+        } else {
+          cachedCommonTagsRef.current = [];
+        }
+
+        const activeFaces = cachedFaceMatchesRef.current.filter((m) => m.isTeamMember || !ignorePerson);
+        setDetectedCount(normalizedDetections.length + activeFaces.length);
+
+        drawObjectDetectorResults(ctx, normalizedDetections, width, height, curSettings);
+        drawRecognizedPersonBoxes(ctx, activeFaces, !!curSettings.mirrorCamera);
+
+        // Render compact common-item recognition badges in top corner of frame
+        if (cachedCommonTagsRef.current.length > 0 && curSettings.showLabels) {
+          const cocoSet = new Set(normalizedDetections.map((d: any) => (d.categories?.[0]?.categoryName || '').toLowerCase()));
+          const extraItems = cachedCommonTagsRef.current.filter((t) => !cocoSet.has(t.label.toLowerCase()));
+          extraItems.slice(0, 2).forEach((item, idx) => {
+            drawReadableBadge(
+              ctx,
+              `ITEM: ${item.label.toUpperCase()} ${Math.round(item.score * 100)}%`,
+              curSettings.mirrorCamera ? width - 220 : 14,
+              50 + idx * 28,
+              !!curSettings.mirrorCamera,
+              { color: '#10b981', dotColor: '#34d399', font: '700 11px "Manrope", sans-serif' }
+            );
+          });
+        }
+
+        // Count detected objects + recognized team people
         const counts: Record<string, number> = {};
-        filteredDetections.forEach((d: any) => {
-          const cat = d.categories?.[0]?.categoryName || 'object';
+        normalizedDetections.forEach((d: any) => {
+          const cat = d.categories?.[0]?.categoryName || 'Object';
           counts[cat] = (counts[cat] || 0) + 1;
+        });
+        activeFaces.forEach((m) => {
+          counts[m.name] = (counts[m.name] || 0) + 1;
+        });
+        cachedCommonTagsRef.current.forEach((t) => {
+          if (!counts[t.label]) counts[t.label] = 1;
         });
         setDetectedObjectsMap(counts);
         break;
       }
+    }
+  };
+
+  // Run Object Detector + Team Face Recognition on any uploaded or team photo
+  const runObjectPhotoCheck = async (photoUrl: string, title: string) => {
+    setIsPhotoTesting(true);
+    setPhotoTestTitle(title);
+    setPhotoTestSummary(null);
+    try {
+      const delegate = settingsRef.current.delegate;
+      await faceIdentityMatcher.ensureTeamEnrolled(delegate);
+
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.crossOrigin = 'anonymous';
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = photoUrl;
+      });
+
+      const [objDetector, faceDetector, itemClassifier] = await Promise.all([
+        mediapipeService.getObjectDetectorForImage(settingsRef.current),
+        mediapipeService.getFaceLandmarkerForRecognition('IMAGE', delegate),
+        mediapipeService.getCommonObjectClassifier('IMAGE', delegate)
+      ]);
+
+      // Restoring live detector setting back cleanly if webcam is running happens lazily if mode toggled
+      const objRes = objDetector.detect(img);
+      const faceRes = faceDetector.detect(img);
+      const clsRes = itemClassifier.classify(img);
+
+      const canvas = photoTestCanvasRef.current;
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+
+      const detections = (objRes?.detections || [])
+        .filter((d: any) => (d.categories?.[0]?.score || 0) >= 0.34)
+        .filter((d: any) => !(ignorePersonBoxRef.current && (d.categories?.[0]?.categoryName || '').toLowerCase() === 'person'))
+        .map((d: any) => {
+          const top = d.categories?.[0];
+          return top
+            ? {
+                ...d,
+                categories: [
+                  { ...top, categoryName: normalizeCommonObjectLabel(top.categoryName || 'object') },
+                  ...(d.categories?.slice(1) || [])
+                ]
+              }
+            : d;
+        });
+
+      const faceMatches = recognizeTeamFacesRef.current
+        ? faceIdentityMatcher.matchFaces(faceRes?.faceLandmarks || [], img, w, h, false)
+        : [];
+      const commonTags = enableCommonObjectsRef.current
+        ? extractCommonImageTags(clsRes, true).slice(0, 4)
+        : [];
+
+      if (canvas) {
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.clearRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          drawObjectDetectorResults(ctx, detections, w, h, { ...settingsRef.current, mirrorCamera: false });
+          drawRecognizedPersonBoxes(ctx, faceMatches, false);
+        }
+      }
+
+      const teamMatches = faceMatches.filter((m) => m.isTeamMember);
+      if (teamMatches.length > 0 && announcePersonNamesRef.current) {
+        faceIdentityMatcher.announcePerson(teamMatches[0].name, true);
+      }
+
+      const objectNames = Array.from(
+        new Set([
+          ...detections.map((d: any) => d.categories?.[0]?.categoryName || 'Object'),
+          ...commonTags.map((t) => t.label)
+        ])
+      );
+      setPhotoTestSummary({ faces: faceMatches, objects: objectNames });
+    } catch (err) {
+      console.warn('Photo test failed:', err);
+    } finally {
+      setIsPhotoTesting(false);
     }
   };
 
@@ -1639,20 +1871,51 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
         </div>
       )}
 
-      {/* 4e. Object Detector (EfficientDet) */}
+      {/* 4e. Object Detector (Common Objects + Team Face Recognition) */}
       {selectedTask === 'object_detector' && (
         <div className="p-6 rounded-3xl border border-white/10 bg-white/[0.02] backdrop-blur-md space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/5 pb-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/5 pb-4">
             <div>
               <div className="inline-flex items-center gap-1.5 text-xs text-[#a855f7] font-bold mb-1">
                 <Boxes className="w-4 h-4" />
-                <span>EfficientDet-Lite0 Object Localization</span>
+                <span>Everyday Object Recognition + Team Face Identifier</span>
               </div>
-              <h2 className="text-xl font-bold text-white">Live Detected Objects List</h2>
+              <h2 className="text-xl font-bold text-white">Live Detected Objects &amp; Named People</h2>
             </div>
 
-            {/* Smart Person Filter Toggle */}
-            <div className="flex items-center gap-3">
+            {/* Smart Toggles */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <label className="text-xs text-slate-200 flex items-center gap-2 cursor-pointer bg-[#7b39fc]/15 hover:bg-[#7b39fc]/25 px-3 py-1.5 rounded-xl border border-[#7b39fc]/35 transition">
+                <input
+                  type="checkbox"
+                  checked={recognizeTeamFaces}
+                  onChange={(e) => setRecognizeTeamFaces(e.target.checked)}
+                  className="rounded accent-[#7b39fc] w-4 h-4 cursor-pointer"
+                />
+                <span className="font-semibold">Recognize People</span>
+              </label>
+
+              <label className="text-xs text-emerald-200 flex items-center gap-2 cursor-pointer bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-1.5 rounded-xl border border-emerald-500/30 transition">
+                <input
+                  type="checkbox"
+                  checked={announcePersonNames}
+                  onChange={(e) => setAnnouncePersonNames(e.target.checked)}
+                  className="rounded accent-emerald-500 w-4 h-4 cursor-pointer"
+                />
+                <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+                <span className="font-semibold">Say Their Name</span>
+              </label>
+
+              <label className="text-xs text-cyan-200 flex items-center gap-2 cursor-pointer bg-cyan-500/10 hover:bg-cyan-500/20 px-3 py-1.5 rounded-xl border border-cyan-500/30 transition">
+                <input
+                  type="checkbox"
+                  checked={enableCommonObjects}
+                  onChange={(e) => setEnableCommonObjects(e.target.checked)}
+                  className="rounded accent-cyan-400 w-4 h-4 cursor-pointer"
+                />
+                <span className="font-semibold">Common Everyday Things</span>
+              </label>
+
               <label className="text-xs text-slate-300 flex items-center gap-2 cursor-pointer bg-white/5 hover:bg-white/10 px-3 py-1.5 rounded-xl border border-white/10 transition">
                 <input
                   type="checkbox"
@@ -1660,29 +1923,176 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
                   onChange={(e) => setIgnorePersonBox(e.target.checked)}
                   className="rounded accent-[#7b39fc] w-4 h-4 cursor-pointer"
                 />
-                <span className="font-semibold text-purple-200">Ignore 'Person' Box (Focus on Objects)</span>
+                <span className="font-semibold text-purple-200">Hide Generic 'Person' Box</span>
               </label>
             </div>
           </div>
+
+          {/* Live Named People Spotlight */}
+          {recognizedTeamMatches.some((m) => m.isTeamMember) && (
+            <div className="flex flex-wrap items-center gap-3 p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30">
+              <Users className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span className="text-xs font-bold text-emerald-300">Recognized On Camera:</span>
+              {recognizedTeamMatches
+                .filter((m) => m.isTeamMember)
+                .map((m, idx) => (
+                  <span
+                    key={`${m.name}_${idx}`}
+                    className="px-3 py-1 rounded-full text-xs font-extrabold text-white bg-black/60 border"
+                    style={{ borderColor: m.color }}
+                  >
+                    ★ {m.name} ({Math.round(m.confidence * 100)}%)
+                  </span>
+                ))}
+            </div>
+          )}
 
           {/* Detected Objects Counters */}
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
             {Object.keys(detectedObjectsMap).length === 0 ? (
               <p className="text-xs text-slate-500 italic col-span-full">
-                Point camera at everyday items (laptop, phone, cup, person, bottle)...
+                Point camera at everyday items (phone, bottle, mug, pen, glasses, book, watch, laptop, headphones) or any team face...
               </p>
             ) : (
               Object.entries(detectedObjectsMap).map(([label, count]) => (
                 <div
                   key={label}
-                  className="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-between"
+                  className="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-between gap-2"
                 >
-                  <span className="text-xs font-bold text-slate-200 capitalize">{label}</span>
-                  <span className="px-2 py-0.5 rounded-md bg-[#7b39fc] text-white font-mono text-xs font-bold">
+                  <span className="text-xs font-bold text-slate-200 truncate">{label}</span>
+                  <span className="px-2 py-0.5 rounded-md bg-[#7b39fc] text-white font-mono text-xs font-bold shrink-0">
                     {count}
                   </span>
                 </div>
               ))
+            )}
+          </div>
+
+          {/* Live Common Everyday Things AI Tags */}
+          {enableCommonObjects && commonItemTags.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-slate-400 font-bold">Everyday Item Scanner:</span>
+              {commonItemTags.map((t) => (
+                <span
+                  key={t.label}
+                  className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 font-semibold"
+                >
+                  {t.label} ({Math.round(t.score * 100)}%)
+                </span>
+              ))}
+            </div>
+          )}
+
+          {/* Supported Common Everyday Items Guide */}
+          <div className="p-4 rounded-2xl bg-black/35 border border-white/5 space-y-2">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+              Common Everyday Things Recognized
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {COMMON_OBJECTS_HIGHLIGHT_LIST.map((item) => (
+                <span
+                  key={item}
+                  className="px-2.5 py-0.5 rounded-full text-[11px] bg-white/[0.04] border border-white/10 text-slate-300"
+                >
+                  {item}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {/* Registered People (Photo Recognition + Instant Photo Tester) */}
+          <div className="pt-2 border-t border-white/10 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <Users className="w-4 h-4 text-[#c084fc]" />
+                  <span>Enrolled People (Live Camera &amp; Photo Recognition)</span>
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Shows their name and speaks it aloud when detected. Click any person photo or upload a picture to test offline recognition.
+                </p>
+              </div>
+
+              <label className="cursor-pointer px-3.5 py-2 rounded-xl bg-[#7b39fc]/25 hover:bg-[#7b39fc]/40 border border-[#7b39fc]/50 text-xs font-bold text-white flex items-center gap-1.5 w-fit transition">
+                <Upload className="w-3.5 h-3.5 text-[#c084fc]" />
+                <span>Upload Photo to Test</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      const url = URL.createObjectURL(file);
+                      void runObjectPhotoCheck(url, file.name);
+                    }
+                  }}
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {TEAM_MEMBERS.map((member) => (
+                <div
+                  key={member.id}
+                  className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center gap-3.5 hover:border-[#7b39fc]/50 transition"
+                >
+                  <div className="w-14 h-14 rounded-2xl overflow-hidden border border-white/15 shrink-0 bg-black">
+                    <img
+                      src={member.photoUrl}
+                      alt={member.name}
+                      className={`w-full h-full ${member.avatarObjectClass}`}
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="text-sm font-extrabold text-white truncate">{member.name}</div>
+                    <div className="text-[10px] text-slate-400 truncate">{member.role}</div>
+                    <button
+                      onClick={() => void runObjectPhotoCheck(member.photoUrl, member.name)}
+                      disabled={isPhotoTesting}
+                      className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-[#7b39fc] text-[10px] font-bold text-white transition"
+                    >
+                      {isPhotoTesting && photoTestTitle === member.name ? 'Scanning...' : 'Identify Photo'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Annotated Photo Verification Preview */}
+            {(photoTestTitle || isPhotoTesting) && (
+              <div className="p-4 rounded-2xl bg-black/55 border border-white/10 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-purple-200">
+                    Photo Recognition Output: <strong className="text-white">{photoTestTitle}</strong>
+                  </span>
+                  {photoTestSummary && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {photoTestSummary.faces.map((f, i) => (
+                        <span
+                          key={i}
+                          className="px-2.5 py-0.5 rounded-full text-[11px] font-bold text-white border"
+                          style={{ borderColor: f.color, backgroundColor: `${f.color}25` }}
+                        >
+                          {f.name} ({Math.round(f.confidence * 100)}%)
+                        </span>
+                      ))}
+                      {photoTestSummary.objects.map((o) => (
+                        <span
+                          key={o}
+                          className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/10 text-slate-200"
+                        >
+                          {o}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <canvas
+                  ref={photoTestCanvasRef}
+                  className="max-h-72 mx-auto rounded-xl border border-white/10 bg-black"
+                />
+              </div>
             )}
           </div>
         </div>

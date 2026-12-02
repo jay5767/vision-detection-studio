@@ -15,6 +15,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { AppViewId } from '../components/layout/Sidebar';
+import { TEAM_MEMBERS } from '../data/teamMembers';
 
 interface ServicesViewProps {
   onNavigate: (view: AppViewId) => void;
@@ -88,27 +89,6 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onNavigate }) => {
     }
   ];
 
-  const team = [
-    {
-      name: 'Ashutosh Pandey',
-      role: 'Lead AI & Systems Engineer',
-      bio: 'Architected the in-browser MediaPipe inference pipelines, Web Audio DSP synthesis engine, and privacy-first local state orchestration.',
-      badge: 'Core Systems'
-    },
-    {
-      name: 'Arin Badgujar',
-      role: 'Full Stack & Vision Architect',
-      bio: 'Implemented kinematic joint angle calculation algorithms, custom gesture geometry classifier, and real-time canvas visualization.',
-      badge: 'Computer Vision'
-    },
-    {
-      name: 'Anshika Gupta',
-      role: 'UI/UX & Creative Engineering Lead',
-      bio: 'Designed the glassmorphic dark purple visual design system, authentic Indian cultural assets, and seamless responsive navigation.',
-      badge: 'Product Design'
-    }
-  ];
-
   return (
     <div style={{ fontFamily: "'Manrope', sans-serif" }} className="space-y-12 pb-16 text-white">
       {/* 1. Header */}
@@ -165,14 +145,14 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onNavigate }) => {
         })}
       </div>
 
-      {/* 3. Engineering Team Section */}
+      {/* 3. About & Engineering Team Section */}
       <div className="p-8 sm:p-10 rounded-3xl border border-white/10 bg-gradient-to-b from-[#140f24] to-[#07050d] space-y-8">
         <div className="max-w-2xl">
           <span className="text-xs font-bold text-[#c084fc] uppercase tracking-wider block mb-1">
-            Engineered with Passion
+            About Us • Engineered with Passion
           </span>
           <h2 style={{ fontFamily: "'Inter', sans-serif" }} className="text-2xl sm:text-3xl font-extrabold text-white">
-            Meet the Engineering Team
+            About OmniVision &amp; Our Team
           </h2>
           <p className="text-xs sm:text-sm text-slate-300 mt-2 leading-relaxed">
             OmniVision was designed and engineered from the ground up to demonstrate high-performance client-side computer vision without relying on external cloud APIs or user tracking.
@@ -180,16 +160,18 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onNavigate }) => {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {team.map((member) => (
+          {TEAM_MEMBERS.map((member) => (
             <div
               key={member.name}
               className="p-6 rounded-2xl bg-white/[0.03] border border-white/10 space-y-4 hover:border-[#7b39fc]/40 transition"
             >
-              <div className="flex items-center justify-between">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#7b39fc] to-[#a855f7] flex items-center justify-center font-bold text-white text-base shadow-lg shadow-[#7b39fc]/20">
-                  {member.name.split(' ').map((n) => n[0]).join('')}
-                </div>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20">
+              <div className="relative h-56 rounded-2xl overflow-hidden border border-white/10 bg-black/50">
+                <img
+                  src={member.photoUrl}
+                  alt={member.name}
+                  className={`w-full h-full ${member.avatarObjectClass}`}
+                />
+                <span className="absolute top-3 right-3 px-2.5 py-0.5 rounded-full text-[10px] font-bold text-emerald-300 bg-black/75 border border-emerald-500/30 backdrop-blur-md">
                   {member.badge}
                 </span>
               </div>

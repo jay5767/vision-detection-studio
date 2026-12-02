@@ -46,9 +46,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'home', label: 'Home', icon: Home },
     { id: 'vision-lab', label: 'Vision Lab', icon: Eye, badge: '5 AI' },
     { id: 'fitness', label: 'Fitness', icon: Dumbbell, badge: 'Gym' },
-    { id: 'tools', label: 'Tools', icon: Wrench, badge: 'HIIT/BMI' },
+    { id: 'tools', label: 'Tools', icon: Wrench, badge: 'BMI/Units' },
     { id: 'extras', label: 'Extras', icon: Sparkles, badge: 'Yoga/Fun' },
-    { id: 'services', label: 'Services', icon: Layers },
+    { id: 'services', label: 'Services & About', icon: Layers },
     { id: 'reviews', label: 'Reviews', icon: Star },
     { id: 'contact', label: 'Contact Us', icon: Mail },
     { id: 'signin', label: user ? 'Profile & Stats' : 'Sign In', icon: User }

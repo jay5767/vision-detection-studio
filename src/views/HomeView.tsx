@@ -14,6 +14,7 @@ import {
   Play
 } from 'lucide-react';
 import { AppViewId } from '../components/layout/Sidebar';
+import { TEAM_MEMBERS } from '../data/teamMembers';
 
 interface HomeViewProps {
   onNavigate: (view: AppViewId) => void;
@@ -345,7 +346,48 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigate }) => {
         </div>
       </section>
 
-      {/* 5. Closing Call-To-Action */}
+      {/* 5. About the Creators */}
+      <section className="p-6 sm:p-8 rounded-3xl bg-white/[0.02] border border-white/10 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <span className="text-xs uppercase font-bold tracking-wider text-[#c084fc]">
+              About Section
+            </span>
+            <h2 className="text-2xl font-bold tracking-tight">Creators &amp; Engineering Team</h2>
+          </div>
+          <button
+            onClick={() => onNavigate('services')}
+            className="text-xs font-bold text-[#c084fc] hover:text-white flex items-center gap-1 w-fit"
+          >
+            <span>Full Team &amp; Services</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {TEAM_MEMBERS.map((member) => (
+            <div
+              key={member.id}
+              className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center gap-3.5"
+            >
+              <div className="w-16 h-16 rounded-2xl overflow-hidden border border-white/15 shrink-0 bg-black/60">
+                <img
+                  src={member.photoUrl}
+                  alt={member.name}
+                  className={`w-full h-full ${member.avatarObjectClass}`}
+                />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-white truncate">{member.name}</h3>
+                <p className="text-[11px] text-[#c084fc] font-semibold truncate">{member.role}</p>
+                <p className="text-[10px] text-slate-400 line-clamp-2 mt-0.5">{member.bio}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 6. Closing Call-To-Action */}
       <section className="p-8 sm:p-12 rounded-3xl bg-gradient-to-r from-[#2b2344] via-[#1c1432] to-[#120c24] border border-[#7b39fc]/30 flex flex-col sm:flex-row items-center justify-between gap-6 shadow-2xl">
         <div className="space-y-2 max-w-xl">
           <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">

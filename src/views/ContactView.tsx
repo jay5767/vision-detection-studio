@@ -12,6 +12,7 @@ import {
   MessageSquare
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { TEAM_MEMBERS } from '../data/teamMembers';
 
 export const ContactView: React.FC = () => {
   const [name, setName] = useState('');
@@ -190,17 +191,22 @@ export const ContactView: React.FC = () => {
               Direct Engineering Leads
             </span>
 
-            {[
-              { name: 'Ashutosh Pandey', role: 'Systems & AI Lead', email: 'ashutosh@omnivision.internal' },
-              { name: 'Arin Badgujar', role: 'Vision Architecture', email: 'arin@omnivision.internal' },
-              { name: 'Anshika Gupta', role: 'Creative UI Engineering', email: 'anshika@omnivision.internal' }
-            ].map((lead) => (
-              <div key={lead.name} className="p-3 rounded-2xl bg-white/[0.03] border border-white/5 space-y-1">
-                <div className="flex items-center justify-between">
-                  <strong className="text-xs font-bold text-white">{lead.name}</strong>
-                  <span className="text-[10px] text-[#c084fc] font-semibold">{lead.role}</span>
+            {TEAM_MEMBERS.map((lead) => (
+              <div key={lead.name} className="p-3 rounded-2xl bg-white/[0.03] border border-white/5 flex items-center gap-3">
+                <div className="w-11 h-11 rounded-xl overflow-hidden border border-white/15 shrink-0 bg-black/60">
+                  <img
+                    src={lead.photoUrl}
+                    alt={lead.name}
+                    className={`w-full h-full ${lead.avatarObjectClass}`}
+                  />
                 </div>
-                <span className="text-[11px] text-slate-400 font-mono block">{lead.email}</span>
+                <div className="min-w-0 flex-1">
+                  <strong className="text-xs font-bold text-white block truncate">{lead.name}</strong>
+                  <span className="text-[10px] text-[#c084fc] font-semibold block truncate">{lead.role}</span>
+                  <span className="text-[10px] text-slate-400 font-mono block truncate">
+                    {lead.name.split(' ')[0].toLowerCase()}@omnivision.internal
+                  </span>
+                </div>
               </div>
             ))}
           </div>

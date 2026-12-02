@@ -56,15 +56,15 @@ export const VISION_TASKS: TaskDefinition[] = [
   {
     id: 'object_detector',
     name: 'Object Detector',
-    shortDesc: 'Locates and identifies multiple everyday objects with real-time counters and filters',
-    badge: 'EfficientDet',
+    shortDesc: 'Identifies everyday items, common objects, and recognizes team faces by name',
+    badge: 'Objects + Faces',
     color: '#ef4444',
     iconName: 'Boxes',
     modelFilename: 'efficientdet_lite0.tflite',
     remoteModelUrl: 'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float32/1/efficientdet_lite0.tflite',
-    defaultConfidence: 0.45,
-    maxResults: 8,
-    capabilities: ['COCO 80+ Classes', 'Bounding Boxes', 'Real-time Object Counts', 'Multi-Class Filtering']
+    defaultConfidence: 0.4,
+    maxResults: 10,
+    capabilities: ['1000+ Common Items', 'Team Face Recognition', 'Voice Name Callout', 'Photo & Live Test']
   }
 ];
 

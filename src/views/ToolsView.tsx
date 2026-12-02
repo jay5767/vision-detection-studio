@@ -14,7 +14,9 @@ import {
   Trash2,
   Calendar,
   Sparkles,
-  ArrowRight
+  ArrowRight,
+  Ruler,
+  ArrowLeftRight
 } from 'lucide-react';
 import { AppViewId } from '../components/layout/Sidebar';
 import { StopControlBar } from '../components/common/StopControlBar';
@@ -34,17 +36,173 @@ interface WorkoutLog {
   formScore?: number;
 }
 
+type UnitCategory = 'length' | 'weight' | 'volume' | 'temperature' | 'speed' | 'energy';
+
+interface UnitDef {
+  id: string;
+  label: string;
+  short: string;
+  factorToBase: number; // multiplicative to base unit (m, kg, L, m/s, kcal)
+}
+
+const UNIT_CATEGORIES: Record<
+  UnitCategory,
+  { label: string; baseName: string; units: UnitDef[] }
+> = {
+  length: {
+    label: 'Length & Height',
+    baseName: 'meter',
+    units: [
+      { id: 'mm', label: 'Millimeters', short: 'mm', factorToBase: 0.001 },
+      { id: 'cm', label: 'Centimeters', short: 'cm', factorToBase: 0.01 },
+      { id: 'm', label: 'Meters', short: 'm', factorToBase: 1 },
+      { id: 'km', label: 'Kilometers', short: 'km', factorToBase: 1000 },
+      { id: 'in', label: 'Inches', short: 'in', factorToBase: 0.0254 },
+      { id: 'ft', label: 'Feet', short: 'ft', factorToBase: 0.3048 },
+      { id: 'yd', label: 'Yards', short: 'yd', factorToBase: 0.9144 },
+      { id: 'mi', label: 'Miles', short: 'mi', factorToBase: 1609.344 }
+    ]
+  },
+  weight: {
+    label: 'Weight & Mass',
+    baseName: 'kg',
+    units: [
+      { id: 'mg', label: 'Milligrams', short: 'mg', factorToBase: 0.000001 },
+      { id: 'g', label: 'Grams', short: 'g', factorToBase: 0.001 },
+      { id: 'kg', label: 'Kilograms', short: 'kg', factorToBase: 1 },
+      { id: 't', label: 'Metric Tonnes', short: 't', factorToBase: 1000 },
+      { id: 'oz', label: 'Ounces', short: 'oz', factorToBase: 0.0283495231 },
+      { id: 'lb', label: 'Pounds', short: 'lb', factorToBase: 0.45359237 },
+      { id: 'st', label: 'Stone', short: 'st', factorToBase: 6.35029318 }
+    ]
+  },
+  volume: {
+    label: 'Volume & Hydration',
+    baseName: 'liter',
+    units: [
+      { id: 'ml', label: 'Milliliters', short: 'ml', factorToBase: 0.001 },
+      { id: 'l', label: 'Liters', short: 'L', factorToBase: 1 },
+      { id: 'tsp', label: 'Teaspoons (US)', short: 'tsp', factorToBase: 0.00492892 },
+      { id: 'tbsp', label: 'Tablespoons (US)', short: 'tbsp', factorToBase: 0.0147868 },
+      { id: 'floz', label: 'Fluid Ounces (US)', short: 'fl oz', factorToBase: 0.0295735 },
+      { id: 'cup', label: 'Cups (US)', short: 'cup', factorToBase: 0.236588 },
+      { id: 'pt', label: 'Pints (US)', short: 'pt', factorToBase: 0.473176 },
+      { id: 'gal', label: 'Gallons (US)', short: 'gal', factorToBase: 3.78541 }
+    ]
+  },
+  temperature: {
+    label: 'Temperature',
+    baseName: 'celsius',
+    units: [
+      { id: 'c', label: 'Celsius', short: '°C', factorToBase: 1 },
+      { id: 'f', label: 'Fahrenheit', short: '°F', factorToBase: 1 },
+      { id: 'k', label: 'Kelvin', short: 'K', factorToBase: 1 }
+    ]
+  },
+  speed: {
+    label: 'Speed & Cardio Pace',
+    baseName: 'm/s',
+    units: [
+      { id: 'mps', label: 'Meters / sec', short: 'm/s', factorToBase: 1 },
+      { id: 'kmh', label: 'Kilometers / hour', short: 'km/h', factorToBase: 1 / 3.6 },
+      { id: 'mph', label: 'Miles / hour', short: 'mph', factorToBase: 0.44704 },
+      { id: 'kn', label: 'Knots', short: 'kt', factorToBase: 0.514444 }
+    ]
+  },
+  energy: {
+    label: 'Food Energy & Work',
+    baseName: 'kcal',
+    units: [
+      { id: 'kcal', label: 'Kilocalories', short: 'kcal', factorToBase: 1 },
+      { id: 'kj', label: 'Kilojoules', short: 'kJ', factorToBase: 1 / 4.184 },
+      { id: 'cal', label: 'Small Calories', short: 'cal', factorToBase: 0.001 },
+      { id: 'wh', label: 'Watt-hours', short: 'Wh', factorToBase: 0.860421 }
+    ]
+  }
+};
+
+function convertUnitValue(cat: UnitCategory, val: number, fromId: string, toId: string): number {
+  if (!Number.isFinite(val)) return 0;
+  if (cat === 'temperature') {
+    let celsius = val;
+    if (fromId === 'f') celsius = (val - 32) * (5 / 9);
+    else if (fromId === 'k') celsius = val - 273.15;
+
+    if (toId === 'c') return celsius;
+    if (toId === 'f') return celsius * (9 / 5) + 32;
+    return celsius + 273.15;
+  }
+
+  const list = UNIT_CATEGORIES[cat].units;
+  const fromDef = list.find((u) => u.id === fromId) || list[0];
+  const toDef = list.find((u) => u.id === toId) || list[0];
+  const baseVal = val * fromDef.factorToBase;
+  return baseVal / toDef.factorToBase;
+}
+
+function formatConvertedNumber(n: number): string {
+  if (!Number.isFinite(n)) return '0';
+  const abs = Math.abs(n);
+  if (abs === 0) return '0';
+  if (abs >= 10000 || abs < 0.001) return n.toPrecision(5);
+  return parseFloat(n.toFixed(4)).toString();
+}
+
 export const ToolsView: React.FC<ToolsViewProps> = ({ onNavigate }) => {
-  const [activeTool, setActiveTool] = useState<'bmi' | 'calorie' | 'timer' | 'tracker'>('bmi');
+  const [activeTool, setActiveTool] = useState<'bmi' | 'units' | 'calorie' | 'timer' | 'tracker'>('bmi');
 
-  // ================= 1. BMI CALCULATOR =================
-  const [heightCm, setHeightCm] = useState(175);
-  const [weightKg, setWeightKg] = useState(70);
-  const [unitMode, setUnitMode] = useState<'metric' | 'imperial'>('metric');
+  // ================= 1. MULTI-UNIT BMI CALCULATOR =================
+  const [heightCm, setHeightCm] = useState<number>(175);
+  const [weightKg, setWeightKg] = useState<number>(70);
+  const [waistCm, setWaistCm] = useState<number>(80);
+  const [heightUnit, setHeightUnit] = useState<'cm' | 'm' | 'ftin' | 'in'>('cm');
+  const [weightUnit, setWeightUnit] = useState<'kg' | 'lbs' | 'st'>('kg');
+  const [waistUnit, setWaistUnit] = useState<'cm' | 'in'>('cm');
 
-  // Derived BMI
-  const heightM = heightCm / 100;
-  const bmiValue = parseFloat((weightKg / (heightM * heightM)).toFixed(1));
+  // Unit Converter state
+  const [unitCategory, setUnitCategory] = useState<UnitCategory>('length');
+  const [convInput, setConvInput] = useState<string>('175');
+  const [convFromUnit, setConvFromUnit] = useState<string>('cm');
+  const [convToUnit, setConvToUnit] = useState<string>('ft');
+
+  const handleSelectUnitCategory = (cat: UnitCategory) => {
+    setUnitCategory(cat);
+    const units = UNIT_CATEGORIES[cat].units;
+    setConvFromUnit(units[0].id);
+    setConvToUnit(units[1]?.id || units[0].id);
+    if (cat === 'length') {
+      setConvInput('175');
+      setConvFromUnit('cm');
+      setConvToUnit('ft');
+    } else if (cat === 'weight') {
+      setConvInput('70');
+      setConvFromUnit('kg');
+      setConvToUnit('lb');
+    } else if (cat === 'temperature') {
+      setConvInput('37');
+    } else {
+      setConvInput('1');
+    }
+  };
+
+  // Derived BMI & Multi-Unit conversions
+  const safeHeightCm = Math.max(80, Math.min(250, heightCm));
+  const safeWeightKg = Math.max(20, Math.min(250, weightKg));
+  const heightM = safeHeightCm / 100;
+  const totalInches = safeHeightCm / 2.54;
+  const heightFeet = Math.floor(totalInches / 12);
+  const heightRemInches = Math.round((totalInches - heightFeet * 12) * 10) / 10;
+  const weightLbs = parseFloat((safeWeightKg * 2.20462262).toFixed(1));
+  const totalStone = safeWeightKg / 6.35029318;
+  const weightStones = Math.floor(totalStone);
+  const weightStoneLbs = parseFloat(((totalStone - weightStones) * 14).toFixed(1));
+
+  const bmiValue = parseFloat((safeWeightKg / (heightM * heightM)).toFixed(1));
+  const bmiPrime = parseFloat((bmiValue / 25).toFixed(2));
+  const ponderalIndex = parseFloat((safeWeightKg / (heightM * heightM * heightM)).toFixed(1));
+  const healthyMinKg = parseFloat((18.5 * heightM * heightM).toFixed(1));
+  const healthyMaxKg = parseFloat((24.9 * heightM * heightM).toFixed(1));
+  const waistToHeightRatio = parseFloat((waistCm / safeHeightCm).toFixed(2));
 
   let bmiCategory = 'Normal';
   let bmiColor = '#22c55e';
@@ -260,17 +418,18 @@ export const ToolsView: React.FC<ToolsViewProps> = ({ onNavigate }) => {
             <span>Health &amp; Performance Utilities</span>
           </div>
           <h1 style={{ fontFamily: "'Inter', sans-serif" }} className="text-3xl font-extrabold tracking-tight">
-            Fitness Calculators &amp; Tracker
+            Fitness Calculators, Units &amp; Toolkit
           </h1>
           <p className="text-sm text-slate-300 mt-1 max-w-2xl">
-            Precision body metrics, energy expenditure algorithms, custom interval timers, and local session analytics.
+            Multi-unit BMI &amp; body metrics (cm, m, ft/in, kg, lbs, stone), universal unit converter, TDEE planner, HIIT timer, and analytics.
           </p>
         </div>
 
         {/* Sub-tool switcher */}
         <div className="flex items-center p-1.5 rounded-2xl bg-white/[0.04] border border-white/10 overflow-x-auto">
           {[
-            { id: 'bmi', label: 'BMI Calc', icon: Calculator },
+            { id: 'bmi', label: 'BMI & Body Metrics', icon: Calculator },
+            { id: 'units', label: 'Unit Converter', icon: Ruler },
             { id: 'calorie', label: 'TDEE & Calories', icon: Flame },
             { id: 'timer', label: 'HIIT Timer', icon: Timer },
             { id: 'tracker', label: 'Progress Tracker', icon: TrendingUp }
@@ -295,54 +454,304 @@ export const ToolsView: React.FC<ToolsViewProps> = ({ onNavigate }) => {
         </div>
       </div>
 
-      {/* 2. SUB-TOOL 1: BMI CALCULATOR */}
+      {/* 2. SUB-TOOL 1: MULTI-UNIT BMI & BODY METRICS */}
       {activeTool === 'bmi' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Inputs */}
           <div className="lg:col-span-2 p-6 rounded-3xl border border-white/10 bg-white/[0.02] backdrop-blur-md space-y-6">
-            <div className="flex items-center justify-between border-b border-white/5 pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 pb-4">
               <h2 className="text-xl font-bold text-white flex items-center gap-2">
                 <Calculator className="w-5 h-5 text-[#a855f7]" />
-                <span>Body Mass Index (BMI)</span>
+                <span>Multi-Unit BMI &amp; Body Composition</span>
               </h2>
-              <span className="text-xs text-slate-400">WHO Standard Formula</span>
+              <span className="text-xs text-slate-400">Metric + US + UK Stone</span>
             </div>
 
-            {/* Height Slider */}
-            <div className="space-y-2">
-              <div className="flex justify-between text-xs font-bold">
-                <span className="text-slate-300">Height</span>
-                <span className="text-purple-300 font-mono text-sm">{heightCm} cm</span>
+            {/* HEIGHT INPUT WITH UNIT SWITCHER */}
+            <div className="p-4 rounded-2xl bg-black/35 border border-white/5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-200">Height</span>
+                <div className="flex items-center gap-1 bg-white/5 p-1 rounded-xl border border-white/10">
+                  {([
+                    { id: 'cm', label: 'cm' },
+                    { id: 'm', label: 'm' },
+                    { id: 'ftin', label: 'ft + in' },
+                    { id: 'in', label: 'inches' }
+                  ] as const).map((u) => (
+                    <button
+                      key={u.id}
+                      onClick={() => setHeightUnit(u.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                        heightUnit === u.id ? 'bg-[#7b39fc] text-white' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {u.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <input
-                type="range"
-                min="120"
-                max="220"
-                value={heightCm}
-                onChange={(e) => setHeightCm(parseInt(e.target.value))}
-                className="w-full accent-[#7b39fc] bg-white/10 h-2 rounded-lg appearance-none cursor-pointer"
-              />
+
+              {heightUnit === 'cm' && (
+                <div className="flex items-center gap-3">
+                  <input
+                    type="range"
+                    min={100}
+                    max={230}
+                    value={Math.round(heightCm)}
+                    onChange={(e) => setHeightCm(parseFloat(e.target.value) || 175)}
+                    className="flex-1 accent-[#7b39fc] bg-white/10 h-2 rounded-lg appearance-none cursor-pointer"
+                  />
+                  <input
+                    type="number"
+                    min={80}
+                    max={250}
+                    step={0.5}
+                    value={parseFloat(heightCm.toFixed(1))}
+                    onChange={(e) => setHeightCm(Math.max(80, Math.min(250, parseFloat(e.target.value) || 0)))}
+                    className="w-24 bg-black/60 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-mono text-purple-300 text-right"
+                  />
+                  <span className="text-xs font-mono text-slate-400">cm</span>
+                </div>
+              )}
+
+              {heightUnit === 'm' && (
+                <div className="flex items-center gap-3">
+                  <input
+                    type="range"
+                    min={1.0}
+                    max={2.3}
+                    step={0.01}
+                    value={parseFloat(heightM.toFixed(2))}
+                    onChange={(e) => setHeightCm((parseFloat(e.target.value) || 1.75) * 100)}
+                    className="flex-1 accent-[#7b39fc] bg-white/10 h-2 rounded-lg appearance-none cursor-pointer"
+                  />
+                  <input
+                    type="number"
+                    min={0.8}
+                    max={2.5}
+                    step={0.01}
+                    value={parseFloat(heightM.toFixed(2))}
+                    onChange={(e) => setHeightCm(Math.max(80, Math.min(250, (parseFloat(e.target.value) || 0) * 100)))}
+                    className="w-24 bg-black/60 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-mono text-purple-300 text-right"
+                  />
+                  <span className="text-xs font-mono text-slate-400">m</span>
+                </div>
+              )}
+
+              {heightUnit === 'ftin' && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="flex items-center gap-2 bg-black/50 border border-white/10 rounded-xl px-3 py-2">
+                    <input
+                      type="number"
+                      min={3}
+                      max={8}
+                      value={heightFeet}
+                      onChange={(e) => {
+                        const f = Math.max(3, Math.min(8, parseInt(e.target.value || '0', 10)));
+                        setHeightCm((f * 12 + heightRemInches) * 2.54);
+                      }}
+                      className="w-full bg-transparent text-sm font-mono font-bold text-purple-300 focus:outline-none"
+                    />
+                    <span className="text-xs text-slate-400 font-mono">ft</span>
+                  </div>
+                  <div className="flex items-center gap-2 bg-black/50 border border-white/10 rounded-xl px-3 py-2">
+                    <input
+                      type="number"
+                      min={0}
+                      max={11.9}
+                      step={0.5}
+                      value={heightRemInches}
+                      onChange={(e) => {
+                        const inc = Math.max(0, Math.min(11.9, parseFloat(e.target.value || '0')));
+                        setHeightCm((heightFeet * 12 + inc) * 2.54);
+                      }}
+                      className="w-full bg-transparent text-sm font-mono font-bold text-purple-300 focus:outline-none"
+                    />
+                    <span className="text-xs text-slate-400 font-mono">in</span>
+                  </div>
+                </div>
+              )}
+
+              {heightUnit === 'in' && (
+                <div className="flex items-center gap-3">
+                  <input
+                    type="range"
+                    min={40}
+                    max={92}
+                    step={0.5}
+                    value={parseFloat(totalInches.toFixed(1))}
+                    onChange={(e) => setHeightCm((parseFloat(e.target.value) || 69) * 2.54)}
+                    className="flex-1 accent-[#7b39fc] bg-white/10 h-2 rounded-lg appearance-none cursor-pointer"
+                  />
+                  <input
+                    type="number"
+                    min={32}
+                    max={98}
+                    step={0.5}
+                    value={parseFloat(totalInches.toFixed(1))}
+                    onChange={(e) => setHeightCm(Math.max(80, Math.min(250, (parseFloat(e.target.value) || 0) * 2.54)))}
+                    className="w-24 bg-black/60 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-mono text-purple-300 text-right"
+                  />
+                  <span className="text-xs font-mono text-slate-400">in</span>
+                </div>
+              )}
+
+              <div className="text-[11px] font-mono text-slate-400 flex flex-wrap gap-3">
+                <span>= {heightCm.toFixed(1)} cm</span>
+                <span>• {heightM.toFixed(2)} m</span>
+                <span>• {heightFeet}&apos; {heightRemInches}&quot;</span>
+                <span>• {totalInches.toFixed(1)} in</span>
+              </div>
             </div>
 
-            {/* Weight Slider */}
-            <div className="space-y-2">
-              <div className="flex justify-between text-xs font-bold">
-                <span className="text-slate-300">Weight</span>
-                <span className="text-purple-300 font-mono text-sm">{weightKg} kg</span>
+            {/* WEIGHT INPUT WITH UNIT SWITCHER */}
+            <div className="p-4 rounded-2xl bg-black/35 border border-white/5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-200">Weight</span>
+                <div className="flex items-center gap-1 bg-white/5 p-1 rounded-xl border border-white/10">
+                  {([
+                    { id: 'kg', label: 'kg' },
+                    { id: 'lbs', label: 'lbs' },
+                    { id: 'st', label: 'st + lbs' }
+                  ] as const).map((u) => (
+                    <button
+                      key={u.id}
+                      onClick={() => setWeightUnit(u.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                        weightUnit === u.id ? 'bg-[#7b39fc] text-white' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {u.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <input
-                type="range"
-                min="35"
-                max="160"
-                value={weightKg}
-                onChange={(e) => setWeightKg(parseInt(e.target.value))}
-                className="w-full accent-[#7b39fc] bg-white/10 h-2 rounded-lg appearance-none cursor-pointer"
-              />
+
+              {weightUnit === 'kg' && (
+                <div className="flex items-center gap-3">
+                  <input
+                    type="range"
+                    min={30}
+                    max={180}
+                    value={Math.round(weightKg)}
+                    onChange={(e) => setWeightKg(parseFloat(e.target.value) || 70)}
+                    className="flex-1 accent-[#7b39fc] bg-white/10 h-2 rounded-lg appearance-none cursor-pointer"
+                  />
+                  <input
+                    type="number"
+                    min={20}
+                    max={250}
+                    step={0.5}
+                    value={parseFloat(weightKg.toFixed(1))}
+                    onChange={(e) => setWeightKg(Math.max(20, Math.min(250, parseFloat(e.target.value) || 0)))}
+                    className="w-24 bg-black/60 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-mono text-purple-300 text-right"
+                  />
+                  <span className="text-xs font-mono text-slate-400">kg</span>
+                </div>
+              )}
+
+              {weightUnit === 'lbs' && (
+                <div className="flex items-center gap-3">
+                  <input
+                    type="range"
+                    min={66}
+                    max={396}
+                    value={Math.round(weightLbs)}
+                    onChange={(e) => setWeightKg((parseFloat(e.target.value) || 154) / 2.20462262)}
+                    className="flex-1 accent-[#7b39fc] bg-white/10 h-2 rounded-lg appearance-none cursor-pointer"
+                  />
+                  <input
+                    type="number"
+                    min={45}
+                    max={550}
+                    step={0.5}
+                    value={weightLbs}
+                    onChange={(e) => setWeightKg(Math.max(20, Math.min(250, (parseFloat(e.target.value) || 0) / 2.20462262)))}
+                    className="w-24 bg-black/60 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs font-mono text-purple-300 text-right"
+                  />
+                  <span className="text-xs font-mono text-slate-400">lbs</span>
+                </div>
+              )}
+
+              {weightUnit === 'st' && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="flex items-center gap-2 bg-black/50 border border-white/10 rounded-xl px-3 py-2">
+                    <input
+                      type="number"
+                      min={4}
+                      max={35}
+                      value={weightStones}
+                      onChange={(e) => {
+                        const st = Math.max(4, Math.min(35, parseInt(e.target.value || '0', 10)));
+                        setWeightKg((st * 14 + weightStoneLbs) * 0.45359237);
+                      }}
+                      className="w-full bg-transparent text-sm font-mono font-bold text-purple-300 focus:outline-none"
+                    />
+                    <span className="text-xs text-slate-400 font-mono">st</span>
+                  </div>
+                  <div className="flex items-center gap-2 bg-black/50 border border-white/10 rounded-xl px-3 py-2">
+                    <input
+                      type="number"
+                      min={0}
+                      max={13.9}
+                      step={0.5}
+                      value={weightStoneLbs}
+                      onChange={(e) => {
+                        const lb = Math.max(0, Math.min(13.9, parseFloat(e.target.value || '0')));
+                        setWeightKg((weightStones * 14 + lb) * 0.45359237);
+                      }}
+                      className="w-full bg-transparent text-sm font-mono font-bold text-purple-300 focus:outline-none"
+                    />
+                    <span className="text-xs text-slate-400 font-mono">lbs</span>
+                  </div>
+                </div>
+              )}
+
+              <div className="text-[11px] font-mono text-slate-400 flex flex-wrap gap-3">
+                <span>= {weightKg.toFixed(1)} kg</span>
+                <span>• {weightLbs} lbs</span>
+                <span>• {weightStones} st {weightStoneLbs} lb</span>
+              </div>
+            </div>
+
+            {/* OPTIONAL WAIST MEASUREMENT FOR WHtR */}
+            <div className="p-4 rounded-2xl bg-black/35 border border-white/5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-200">
+                  Waist Circumference <span className="text-slate-400 font-normal">(Waist-to-Height Ratio)</span>
+                </span>
+                <div className="flex items-center gap-1 bg-white/5 p-1 rounded-xl border border-white/10">
+                  {(['cm', 'in'] as const).map((u) => (
+                    <button
+                      key={u}
+                      onClick={() => setWaistUnit(u)}
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${
+                        waistUnit === u ? 'bg-[#7b39fc] text-white' : 'text-slate-400'
+                      }`}
+                    >
+                      {u}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <input
+                  type="range"
+                  min={50}
+                  max={145}
+                  value={Math.round(waistCm)}
+                  onChange={(e) => setWaistCm(parseFloat(e.target.value) || 80)}
+                  className="flex-1 accent-cyan-400 bg-white/10 h-2 rounded-lg appearance-none cursor-pointer"
+                />
+                <span className="w-28 text-right text-xs font-mono text-cyan-300 font-bold">
+                  {waistUnit === 'cm' ? `${waistCm.toFixed(1)} cm` : `${(waistCm / 2.54).toFixed(1)} in`}
+                </span>
+              </div>
             </div>
 
             {/* Visual Color Scale */}
-            <div className="pt-4 space-y-2">
-              <span className="text-xs text-slate-400 font-bold block">BMI Spectrum:</span>
+            <div className="pt-2 space-y-2">
+              <span className="text-xs text-slate-400 font-bold block">WHO BMI Spectrum:</span>
               <div className="h-3 w-full rounded-full overflow-hidden flex">
                 <div style={{ width: '25%' }} className="bg-sky-400" title="Underweight (<18.5)" />
                 <div style={{ width: '35%' }} className="bg-emerald-400" title="Normal (18.5 - 24.9)" />
@@ -375,6 +784,34 @@ export const ToolsView: React.FC<ToolsViewProps> = ({ onNavigate }) => {
               </div>
             </div>
 
+            {/* Precision Multi-Metric Grid */}
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/5">
+                <span className="text-[10px] text-slate-400 block font-bold">Healthy Weight</span>
+                <strong className="text-white font-mono">
+                  {healthyMinKg}–{healthyMaxKg} kg
+                </strong>
+                <span className="text-[10px] text-slate-400 block font-mono">
+                  ({Math.round(healthyMinKg * 2.205)}–{Math.round(healthyMaxKg * 2.205)} lbs)
+                </span>
+              </div>
+              <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/5">
+                <span className="text-[10px] text-slate-400 block font-bold">Waist / Height</span>
+                <strong className="text-cyan-300 font-mono">{waistToHeightRatio}</strong>
+                <span className="text-[10px] text-slate-400 block">
+                  {waistToHeightRatio < 0.43 ? 'Slim' : waistToHeightRatio < 0.53 ? 'Healthy' : 'Elevated'}
+                </span>
+              </div>
+              <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/5">
+                <span className="text-[10px] text-slate-400 block font-bold">BMI Prime</span>
+                <strong className="text-purple-300 font-mono">{bmiPrime}</strong>
+              </div>
+              <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/5">
+                <span className="text-[10px] text-slate-400 block font-bold">Ponderal Index</span>
+                <strong className="text-emerald-300 font-mono">{ponderalIndex} kg/m³</strong>
+              </div>
+            </div>
+
             <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 space-y-2">
               <span className="text-[11px] text-[#c084fc] font-bold block uppercase">
                 Coach Recommendation
@@ -391,6 +828,146 @@ export const ToolsView: React.FC<ToolsViewProps> = ({ onNavigate }) => {
               <span>Explore Fitness Workouts</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* 2b. SUB-TOOL: MEASUREMENT & UNIT CONVERTER */}
+      {activeTool === 'units' && (
+        <div className="space-y-6">
+          <div className="p-6 rounded-3xl border border-white/10 bg-white/[0.02] backdrop-blur-md space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/5 pb-4">
+              <div>
+                <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                  <Ruler className="w-5 h-5 text-[#a855f7]" />
+                  <span>Universal Unit &amp; Measurement Converter</span>
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Instant conversions across Length, Weight, Volume/Hydration, Temperature, Speed/Pace, and Calories
+                </p>
+              </div>
+            </div>
+
+            {/* Category Pills */}
+            <div className="flex flex-wrap gap-2">
+              {(Object.keys(UNIT_CATEGORIES) as UnitCategory[]).map((catKey) => (
+                <button
+                  key={catKey}
+                  onClick={() => handleSelectUnitCategory(catKey)}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
+                    unitCategory === catKey
+                      ? 'bg-[#7b39fc] border-[#c084fc] text-white shadow-md shadow-[#7b39fc]/25'
+                      : 'bg-white/5 border-white/10 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {UNIT_CATEGORIES[catKey].label}
+                </button>
+              ))}
+            </div>
+
+            {/* Direct From -> To Converter Row */}
+            {(() => {
+              const catInfo = UNIT_CATEGORIES[unitCategory];
+              const numericVal = parseFloat(convInput || '0');
+              const converted = convertUnitValue(unitCategory, numericVal, convFromUnit, convToUnit);
+              const fromDef = catInfo.units.find((u) => u.id === convFromUnit) || catInfo.units[0];
+              const toDef = catInfo.units.find((u) => u.id === convToUnit) || catInfo.units[0];
+
+              return (
+                <>
+                  <div className="grid grid-cols-1 md:grid-cols-7 gap-3 items-center p-4 rounded-2xl bg-black/45 border border-white/10">
+                    <div className="md:col-span-3 space-y-1.5">
+                      <label className="text-[11px] text-slate-400 font-bold block">Value &amp; From Unit</label>
+                      <div className="flex gap-2">
+                        <input
+                          type="number"
+                          step="any"
+                          value={convInput}
+                          onChange={(e) => setConvInput(e.target.value)}
+                          className="w-1/2 bg-black/70 border border-white/15 rounded-xl px-3 py-2 text-sm font-mono font-bold text-white focus:outline-none focus:border-[#7b39fc]"
+                        />
+                        <select
+                          value={convFromUnit}
+                          onChange={(e) => setConvFromUnit(e.target.value)}
+                          className="w-1/2 bg-black/70 border border-white/15 rounded-xl px-2.5 py-2 text-xs font-bold text-purple-200 focus:outline-none focus:border-[#7b39fc]"
+                        >
+                          {catInfo.units.map((u) => (
+                            <option key={u.id} value={u.id}>
+                              {u.label} ({u.short})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="flex justify-center pt-4 md:pt-5">
+                      <button
+                        onClick={() => {
+                          setConvFromUnit(convToUnit);
+                          setConvToUnit(convFromUnit);
+                        }}
+                        className="p-2.5 rounded-xl bg-white/10 hover:bg-[#7b39fc] text-white transition"
+                        title="Swap units"
+                      >
+                        <ArrowLeftRight className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="md:col-span-3 space-y-1.5">
+                      <label className="text-[11px] text-slate-400 font-bold block">Converted Result</label>
+                      <div className="flex gap-2">
+                        <div className="w-1/2 bg-[#7b39fc]/15 border border-[#7b39fc]/40 rounded-xl px-3 py-2 text-sm font-mono font-black text-emerald-300 truncate">
+                          {formatConvertedNumber(converted)}
+                        </div>
+                        <select
+                          value={convToUnit}
+                          onChange={(e) => setConvToUnit(e.target.value)}
+                          className="w-1/2 bg-black/70 border border-white/15 rounded-xl px-2.5 py-2 text-xs font-bold text-cyan-200 focus:outline-none focus:border-[#7b39fc]"
+                        >
+                          {catInfo.units.map((u) => (
+                            <option key={u.id} value={u.id}>
+                              {u.label} ({u.short})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* All Equivalents Matrix */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs text-slate-400 font-bold">
+                      <span>
+                        {convInput || '0'} {fromDef.short} = {formatConvertedNumber(converted)} {toDef.short}
+                      </span>
+                      <span>All {catInfo.label} Equivalents</span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {catInfo.units.map((u) => {
+                        const val = convertUnitValue(unitCategory, numericVal, convFromUnit, u.id);
+                        return (
+                          <div
+                            key={u.id}
+                            onClick={() => setConvToUnit(u.id)}
+                            className={`p-3.5 rounded-2xl border cursor-pointer transition ${
+                              u.id === convToUnit
+                                ? 'bg-[#7b39fc]/20 border-[#c084fc]'
+                                : 'bg-white/[0.03] border-white/10 hover:border-white/25'
+                            }`}
+                          >
+                            <span className="text-[11px] text-slate-400 font-bold block">{u.label}</span>
+                            <div className="text-lg font-black font-mono text-white mt-0.5 truncate">
+                              {formatConvertedNumber(val)}{' '}
+                              <span className="text-xs text-purple-300">{u.short}</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}

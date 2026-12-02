@@ -3,17 +3,26 @@ import { VisionSettings } from '../types/vision';
 // Color palette for object categories harmonized with the hero purple palette
 const OBJECT_COLORS: Record<string, string> = {
   person: '#a855f7', // violet
-  'cell phone': '#7b39fc', // electric purple
+  smartphone: '#7b39fc', // electric purple
+  'cell phone': '#7b39fc',
   laptop: '#c084fc', // lavender
   bottle: '#38bdf8', // sky
+  'cup / mug': '#ec4899',
   cup: '#ec4899', // pink
+  'chair / seat': '#8b5cf6',
   chair: '#8b5cf6', // purple
+  'book / notebook': '#34d399',
   book: '#34d399', // emerald
+  'computer mouse': '#e879f9',
   mouse: '#e879f9', // fuchsia
   keyboard: '#fb923c', // orange
+  'screen / monitor': '#9333ea',
   tv: '#9333ea', // deep purple
   backpack: '#facc15', // yellow
   handbag: '#f43f5e', // rose
+  'glasses / eyewear': '#22d3ee',
+  'watch / clock': '#fbbf24',
+  'pen / stationery': '#10b981'
 };
 
 // Hand landmarks connection pairs (21 points)
@@ -568,6 +577,50 @@ export function drawObjectDetectorResults(
         }
       );
     }
+  });
+}
+
+// Draw recognized team members & named people inside Object Detector
+export function drawRecognizedPersonBoxes(
+  ctx: CanvasRenderingContext2D,
+  matches: Array<{
+    name: string;
+    isTeamMember: boolean;
+    confidence: number;
+    box: { originX: number; originY: number; width: number; height: number };
+    color: string;
+  }>,
+  isMirrored: boolean
+) {
+  if (!matches || matches.length === 0) return;
+
+  matches.forEach((m) => {
+    const { originX: x, originY: y, width: w, height: h } = m.box;
+    ctx.save();
+    ctx.lineWidth = m.isTeamMember ? 3 : 2;
+    ctx.strokeStyle = m.color;
+    if (m.isTeamMember) {
+      ctx.shadowColor = m.color;
+      ctx.shadowBlur = 12;
+    }
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, [10, 10, 10, 10]);
+    ctx.stroke();
+
+    ctx.fillStyle = `${m.color}18`;
+    ctx.fillRect(x, y, w, h);
+    ctx.restore();
+
+    const pct = Math.round(m.confidence * 100);
+    const label = m.isTeamMember ? `★ ${m.name} (${pct}%)` : `${m.name}`;
+    const tagY = Math.max(8, y - 30);
+
+    drawReadableBadge(ctx, label, x, tagY, isMirrored, {
+      boxWidth: w,
+      color: m.color,
+      dotColor: m.isTeamMember ? '#4ade80' : '#94a3b8',
+      font: '800 12px "Manrope", sans-serif'
+    });
   });
 }
 

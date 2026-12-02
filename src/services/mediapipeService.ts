@@ -4,6 +4,7 @@ import {
   FaceLandmarker,
   GestureRecognizer,
   HandLandmarker,
+  ImageClassifier,
   ObjectDetector,
   PoseLandmarker
 } from '@mediapipe/tasks-vision';
@@ -19,6 +20,11 @@ class MediaPipeService {
 
   // Secondary detector (e.g. FaceLandmarker running alongside FaceDetector for Mood)
   private secondaryDetector: any = null;
+  private objectImageClassifier: any = null;
+  private objectImageModeClassifier: any = null;
+  private objectDetectorImage: any = null;
+  private recognitionFaceVideo: any = null;
+  private recognitionFaceImage: any = null;
 
   // Monotonic integer timestamps per detector instance (prevents MediaPipe packet timestamp errors)
   private lastTimestamps: WeakMap<object, number> = new WeakMap();
@@ -158,8 +164,8 @@ class MediaPipeService {
           return await ObjectDetector.createFromOptions(vision, {
             baseOptions,
             runningMode: mode,
-            scoreThreshold: settings.minConfidence,
-            maxResults: settings.maxDetections
+            scoreThreshold: Math.min(settings.minConfidence, 0.34),
+            maxResults: Math.max(settings.maxDetections, 10)
           });
 
         case 'pose_landmarker':
@@ -208,6 +214,68 @@ class MediaPipeService {
       });
     });
     return this.secondaryDetector;
+  }
+
+  public async getFaceLandmarkerForRecognition(mode: 'VIDEO' | 'IMAGE', delegate: 'GPU' | 'CPU' = 'GPU'): Promise<any> {
+    if (mode === 'VIDEO' && this.recognitionFaceVideo) return this.recognitionFaceVideo;
+    if (mode === 'IMAGE' && this.recognitionFaceImage) return this.recognitionFaceImage;
+
+    const vision = await this.getResolver();
+    const taskDef = VISION_TASKS.find((t) => t.id === 'face_landmarker')!;
+    const modelAssetPath = await this.getModelPath(taskDef);
+
+    const instance = await this.createWithFallback(delegate, async (chosen) => {
+      return await FaceLandmarker.createFromOptions(vision, {
+        baseOptions: { modelAssetPath, delegate: chosen },
+        runningMode: mode,
+        numFaces: mode === 'IMAGE' ? 6 : 3,
+        minFaceDetectionConfidence: 0.42,
+        outputFaceBlendshapes: false
+      });
+    });
+
+    if (mode === 'VIDEO') this.recognitionFaceVideo = instance;
+    else this.recognitionFaceImage = instance;
+    return instance;
+  }
+
+  public async getObjectDetectorForImage(settings: VisionSettings): Promise<any> {
+    if (this.objectDetectorImage) return this.objectDetectorImage;
+    const vision = await this.getResolver();
+    const taskDef = VISION_TASKS.find((t) => t.id === 'object_detector')!;
+    const modelAssetPath = await this.getModelPath(taskDef);
+
+    this.objectDetectorImage = await this.createWithFallback(settings.delegate, async (chosen) => {
+      return await ObjectDetector.createFromOptions(vision, {
+        baseOptions: { modelAssetPath, delegate: chosen },
+        runningMode: 'IMAGE',
+        scoreThreshold: Math.min(settings.minConfidence, 0.34),
+        maxResults: Math.max(settings.maxDetections, 10)
+      });
+    });
+    return this.objectDetectorImage;
+  }
+
+  public async getCommonObjectClassifier(mode: 'VIDEO' | 'IMAGE', delegate: 'GPU' | 'CPU' = 'GPU'): Promise<any> {
+    if (mode === 'VIDEO' && this.objectImageClassifier) return this.objectImageClassifier;
+    if (mode === 'IMAGE' && this.objectImageModeClassifier) return this.objectImageModeClassifier;
+
+    const vision = await this.getResolver();
+    const instance = await this.createWithFallback(delegate, async (chosen) => {
+      return await ImageClassifier.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: '/models/efficientnet_lite0.tflite',
+          delegate: chosen
+        },
+        runningMode: mode,
+        maxResults: 4,
+        scoreThreshold: 0.2
+      });
+    });
+
+    if (mode === 'VIDEO') this.objectImageClassifier = instance;
+    else this.objectImageModeClassifier = instance;
+    return instance;
   }
 
   // Dedicated HandLandmarker for Air Chords / Music (supports 2-hand playing)

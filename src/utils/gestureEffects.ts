@@ -34,7 +34,17 @@ export const GESTURE_EFFECT_CATALOG: GestureEffectMeta[] = [
   { key: 'namaste', label: 'Namaste (🙏)', emoji: '🙏', fxName: 'Lotus Mandala & Temple Bell', color: '#fbbf24', bannerText: '🪷 Namaste Temple Resonance' },
   { key: 'ok_sign', label: 'OK Sign (👌)', emoji: '👌', fxName: 'Emerald Rings & Crystal Ding', color: '#10b981', bannerText: '💎 Crisp OK Sparkle!' },
   { key: 'call_me', label: 'Call Me (🤙)', emoji: '🤙', fxName: 'Neon Waves & Synth Trill', color: '#8b5cf6', bannerText: '📞 Neon Call Signal!' },
-  { key: 'pointing_up', label: 'Pointing Up (☝️)', emoji: '☝️', fxName: 'Starlight Beam & Cosmic Shimmer', color: '#60a5fa', bannerText: '✨ Starlight Laser Burst!' },
+  { key: 'pointing_up', label: 'Pointing Up (☝️)', emoji: '☝️', fxName: 'Starlight Beam & Shimmer', color: '#60a5fa', bannerText: '✨ Starlight Laser Burst!' },
+  { key: 'point_right', label: 'Point Right (👉)', emoji: '👉', fxName: 'Right Dash Streak', color: '#38bdf8', bannerText: '👉 Hyper Dash Right!' },
+  { key: 'point_left', label: 'Point Left (👈)', emoji: '👈', fxName: 'Left Dash Streak', color: '#0ea5e9', bannerText: '👈 Hyper Dash Left!' },
+  { key: 'l_sign', label: 'L-Sign (👆)', emoji: '👆', fxName: 'Laser Corner Pulse', color: '#f472b6', bannerText: '📐 L-Beam Snap Activated!' },
+  { key: 'waving', label: 'Wave Hello (👋)', emoji: '👋', fxName: 'Friendly Rainbow Arc', color: '#facc15', bannerText: '👋 Hey There! Friendly Wave' },
+  { key: 'vulcan_salute', label: 'Vulcan Salute (🖖)', emoji: '🖖', fxName: 'Warp Split Beams & Sci-Fi Chord', color: '#14b8a6', bannerText: '🖖 Live Long & Prosper!' },
+  { key: 'crossed_fingers', label: 'Crossed Fingers (🤞)', emoji: '🤞', fxName: 'Lucky Shamrock Chime', color: '#22c55e', bannerText: '🤞 Good Luck Wish Spark!' },
+  { key: 'clapping', label: 'Clapping (👏)', emoji: '👏', fxName: 'Encore Spark & Clap Snap', color: '#fbbf24', bannerText: '👏 Encore! Bravos & Applause!' },
+  { key: 'raising_hands', label: 'Raising Hands (🙌)', emoji: '🙌', fxName: 'Victory Spotlight & Stadium Chord', color: '#c084fc', bannerText: '🙌 Hooray! Hands in the Air!' },
+  { key: 'open_hands', label: 'Open Hands (👐)', emoji: '👐', fxName: 'Twin Nova Waves', color: '#2dd4bf', bannerText: '👐 Open Arms Welcome Aura!' },
+  { key: 'palms_up', label: 'Palms Up (🤲)', emoji: '🤲', fxName: 'Golden Offering Glow', color: '#fde047', bannerText: '🤲 Golden Serenity Aura' },
   { key: 'pinch', label: 'Pinch (🤏)', emoji: '🤏', fxName: 'Magic Snap & Pop Pluck', color: '#e879f9', bannerText: '💫 Magic Pinch Spark!' },
   { key: 'three', label: 'Three / Four (3️⃣/4️⃣)', emoji: '3️⃣', fxName: 'Kalimba Orbs', color: '#34d399', bannerText: '🎶 Geometric Kalimba Burst' },
   { key: 'middle_finger', label: 'Middle Finger (🖕)', emoji: '🖕', fxName: 'Censored Abusive Symbols', color: '#ef4444', bannerText: '🤬 #@!$% Defiance Burst!' }
@@ -87,7 +97,7 @@ class GestureEffectsEngine {
   }
 
   /**
-   * Triggers visual particles + synthesized sound when gesture changes (or re-triggers after 1400ms).
+   * Triggers visual particles + synthesized sound when gesture changes (strictly anti-spam).
    */
   public trigger(
     gestureKey: string,
@@ -98,12 +108,14 @@ class GestureEffectsEngine {
     force: boolean = false
   ): GestureEffectMeta | null {
     const normalizedKey = gestureKey === 'four' ? 'three' : gestureKey;
+    if (normalizedKey.endsWith('_fingers') || normalizedKey === 'unknown') return null;
+
     const now = Date.now();
     const isSame = normalizedKey === this.lastPlayedKey;
 
     if (!force) {
-      if (isSame && now - this.lastPlayedAt < 1400) return null;
-      if (!isSame && now - this.lastPlayedAt < 250) return null;
+      if (isSame && now - this.lastPlayedAt < 2600) return null;
+      if (!isSame && now - this.lastPlayedAt < 420) return null;
     }
 
     this.lastPlayedKey = normalizedKey;
@@ -349,6 +361,122 @@ class GestureEffectsEngine {
             kind: 'symbol',
             rotation: (Math.random() - 0.5) * 0.25,
             vRot: (Math.random() - 0.5) * 0.03
+          });
+        }
+        break;
+      }
+
+      case 'waving': {
+        this.screenGlow = { color: '#facc15', alpha: 0.22 };
+        for (let i = 0; i < 6; i++) {
+          const arcAngle = -Math.PI * 0.8 + (i / 5) * Math.PI * 0.6;
+          this.particles.push({
+            x: cx, y: cy,
+            vx: Math.cos(arcAngle) * 3.1,
+            vy: Math.sin(arcAngle) * 3.1,
+            size: 14, alpha: 1, decay: 0.028,
+            color: i % 2 === 0 ? '#facc15' : '#38bdf8',
+            symbol: i === 2 ? '👋' : i === 4 ? '🌟' : undefined,
+            kind: i === 2 || i === 4 ? 'symbol' : 'spark',
+            rotation: 0, vRot: 0.06
+          });
+        }
+        break;
+      }
+
+      case 'vulcan_salute': {
+        this.screenGlow = { color: '#14b8a6', alpha: 0.24 };
+        this.particles.push({
+          x: cx, y: cy, vx: 0, vy: 0, size: 16, alpha: 0.9, decay: 0.032,
+          color: '#14b8a6', kind: 'ring', rotation: 0, vRot: 0
+        });
+        [-1, 1].forEach((side) => {
+          for (let i = 0; i < 3; i++) {
+            this.particles.push({
+              x: cx + side * 8, y: cy,
+              vx: side * (1.2 + i * 0.6),
+              vy: -2.8 - i * 0.5,
+              size: 14, alpha: 1, decay: 0.028,
+              color: '#2dd4bf',
+              symbol: i === 2 ? '🖖' : undefined,
+              kind: i === 2 ? 'symbol' : 'bolt',
+              rotation: side * 0.25, vRot: 0
+            });
+          }
+        });
+        break;
+      }
+
+      case 'crossed_fingers': {
+        this.screenGlow = { color: '#22c55e', alpha: 0.22 };
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          this.particles.push({
+            x: cx, y: cy, vx: Math.cos(a) * 2.5, vy: Math.sin(a) * 2.5 - 0.8,
+            size: 14, alpha: 1, decay: 0.026,
+            color: i % 2 === 0 ? '#22c55e' : '#fbbf24',
+            symbol: i === 0 ? '🍀' : i === 3 ? '🤞' : undefined,
+            kind: i === 0 || i === 3 ? 'symbol' : 'star',
+            rotation: 0, vRot: 0.07
+          });
+        }
+        break;
+      }
+
+      case 'point_right':
+      case 'point_left': {
+        const dir = key === 'point_right' ? 1 : -1;
+        this.screenGlow = { color: '#38bdf8', alpha: 0.2 };
+        for (let i = 0; i < 6; i++) {
+          this.particles.push({
+            x: cx, y: cy + (i - 2.5) * 8,
+            vx: dir * (4.2 + i * 0.5), vy: (Math.random() - 0.5) * 0.8,
+            size: 13, alpha: 1, decay: 0.032,
+            color: i % 2 === 0 ? '#38bdf8' : '#a855f7',
+            symbol: i === 2 ? (dir > 0 ? '👉' : '👈') : undefined,
+            kind: i === 2 ? 'symbol' : 'bolt',
+            rotation: dir > 0 ? 0 : Math.PI, vRot: 0
+          });
+        }
+        break;
+      }
+
+      case 'l_sign': {
+        this.screenGlow = { color: '#f472b6', alpha: 0.22 };
+        this.particles.push({
+          x: cx, y: cy, vx: 0, vy: -3.8, size: 15, alpha: 1, decay: 0.03,
+          color: '#f472b6', kind: 'bolt', rotation: 0, vRot: 0
+        });
+        this.particles.push({
+          x: cx, y: cy, vx: 3.8, vy: 0, size: 15, alpha: 1, decay: 0.03,
+          color: '#38bdf8', kind: 'bolt', rotation: Math.PI / 2, vRot: 0
+        });
+        this.particles.push({
+          x: cx, y: cy, vx: 1.2, vy: -1.8, size: 16, alpha: 1, decay: 0.025,
+          color: '#f472b6', symbol: '⚡', kind: 'symbol', rotation: 0, vRot: 0
+        });
+        break;
+      }
+
+      case 'clapping':
+      case 'raising_hands':
+      case 'open_hands':
+      case 'palms_up': {
+        const meta = GESTURE_EFFECT_CATALOG.find((m) => m.key === key);
+        const color = meta?.color || '#fbbf24';
+        const emoji = meta?.emoji || '🙌';
+        this.screenGlow = { color, alpha: 0.24 };
+        this.particles.push({
+          x: cx, y: cy, vx: 0, vy: 0, size: 18, alpha: 0.92, decay: 0.03,
+          color, kind: 'ring', rotation: 0, vRot: 0
+        });
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          this.particles.push({
+            x: cx, y: cy, vx: Math.cos(a) * 3.0, vy: Math.sin(a) * 3.0 - 1.2,
+            size: 15, alpha: 1, decay: 0.026,
+            color, symbol: i < 2 ? emoji : i === 2 ? '✨' : undefined,
+            kind: i < 3 ? 'symbol' : 'star', rotation: 0, vRot: 0.06
           });
         }
         break;
@@ -657,6 +785,73 @@ class GestureEffectsEngine {
 
       case 'middle_finger': {
         this.playNote(ctx, familyFriendlyMode ? 1000 : 185, now, 0.32, familyFriendlyMode ? 'sine' : 'sawtooth', 0.15);
+        break;
+      }
+
+      case 'waving': {
+        [523.25, 659.25, 783.99, 659.25].forEach((f, i) => {
+          this.playNote(ctx, f, now + i * 0.075, 0.22, 'sine', 0.14);
+        });
+        break;
+      }
+
+      case 'vulcan_salute': {
+        [293.66, 440.0, 554.37, 880.0].forEach((f, i) => {
+          this.playNote(ctx, f, now + i * 0.05, 0.75, 'triangle', 0.12);
+        });
+        break;
+      }
+
+      case 'crossed_fingers': {
+        [587.33, 739.99, 880.0, 1174.66].forEach((f, i) => {
+          this.playNote(ctx, f, now + i * 0.06, 0.45, 'sine', 0.13);
+        });
+        break;
+      }
+
+      case 'point_right':
+      case 'point_left': {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(key === 'point_right' ? 330 : 720, now);
+        osc.frequency.exponentialRampToValueAtTime(key === 'point_right' ? 760 : 300, now + 0.16);
+        g.gain.setValueAtTime(0.16, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.19);
+        break;
+      }
+
+      case 'l_sign': {
+        this.playNote(ctx, 440, now, 0.16, 'triangle', 0.15);
+        this.playNote(ctx, 880, now + 0.08, 0.22, 'sine', 0.15);
+        break;
+      }
+
+      case 'clapping': {
+        // Layered crisp percussive applause snaps
+        [0, 0.11, 0.22].forEach((dt) => {
+          this.playNote(ctx, 180 + dt * 200, now + dt, 0.07, 'square', 0.1);
+          this.playNote(ctx, 980, now + dt, 0.06, 'triangle', 0.14);
+        });
+        break;
+      }
+
+      case 'raising_hands': {
+        [261.63, 329.63, 392.0, 523.25, 659.25].forEach((f, i) => {
+          this.playNote(ctx, f, now + i * 0.04, 0.72, 'triangle', 0.13);
+        });
+        break;
+      }
+
+      case 'open_hands':
+      case 'palms_up': {
+        [329.63, 440.0, 659.25].forEach((f, i) => {
+          this.playNote(ctx, f, now + i * 0.06, 0.75, 'sine', 0.13);
+        });
         break;
       }
 
