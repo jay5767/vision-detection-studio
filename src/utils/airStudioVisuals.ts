@@ -1,4 +1,4 @@
-import { DRUM_PADS, DrumPadId, SCALES, ScaleType } from './airMusicEngine';
+import { AIR_CHORDS, DRUM_PADS, DrumPadId, InstrumentType, SCALES, ScaleType } from './airMusicEngine';
 
 const HAND_CONNECTIONS: Array<[number, number]> = [
   [0, 1], [1, 2], [2, 3], [3, 4],
@@ -344,6 +344,53 @@ export class AirStudioVisuals {
         isSelected ? '#facc15' : 'rgba(255,255,255,0.38)'
       );
     });
+  }
+
+  public drawFingerChordHud(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    activeFingers: number,
+    chordTimbre: InstrumentType,
+    hasSecondHand: boolean,
+    activeNoteIndex: number
+  ) {
+    // Left HUD (visually left -> canvas right because scaleX(-1))
+    this.drawText(
+      ctx,
+      `1–5 FINGERS = CHORD (${chordTimbre.toUpperCase()} • CONTINUOUS)`,
+      w * 0.96,
+      h * 0.10,
+      'left',
+      '800 11px "Manrope", sans-serif',
+      '#38bdf8'
+    );
+    Object.values(AIR_CHORDS).forEach((chord, idx) => {
+      const isSelected = activeFingers === chord.fingers;
+      const vx = w * (0.93 - idx * 0.088);
+      this.drawText(
+        ctx,
+        `${chord.fingers}:${chord.name.split(' ')[0]}`,
+        vx,
+        h * 0.16,
+        'center',
+        isSelected ? '900 13px "Manrope", sans-serif' : '600 11px "Manrope", sans-serif',
+        isSelected ? '#4ade80' : 'rgba(255,255,255,0.42)'
+      );
+    });
+
+    // Right HUD (visually right -> canvas left because scaleX(-1))
+    this.drawText(
+      ctx,
+      hasSecondHand
+        ? `2ND HAND • MELODY NOTE ${activeNoteIndex >= 0 ? `#${activeNoteIndex + 1}` : ''}`
+        : '2ND HAND • OPTIONAL MELODY',
+      w * 0.04,
+      h * 0.10,
+      'right',
+      '700 11px "Manrope", sans-serif',
+      hasSecondHand ? '#c084fc' : 'rgba(255,255,255,0.45)'
+    );
   }
 
   // Draw glowing vertical Air Harp strings

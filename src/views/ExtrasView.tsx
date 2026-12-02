@@ -27,9 +27,7 @@ import {
   Video,
   RefreshCw,
   AlertTriangle,
-  Upload,
-  Trash2,
-  CircleDot
+  Upload
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { AppViewId } from '../components/layout/Sidebar';
@@ -622,17 +620,13 @@ export const ExtrasView: React.FC<ExtrasViewProps> = ({ onNavigate, initialSubTa
   const [leftHandOnlyChords, setLeftHandOnlyChords] = useState<boolean>(false);
   const [chordTimbre, setChordTimbre] = useState<InstrumentType>('organ');
   const [repeatChordUntilNext, setRepeatChordUntilNext] = useState<boolean>(true);
+  const [continuousChordSustain, setContinuousChordSustain] = useState<boolean>(true);
   const [chordRepeatMs, setChordRepeatMs] = useState<number>(820);
   const [repeatingChordActive, setRepeatingChordActive] = useState<ChordDefinition | null>(null);
   const [activeHandsCount, setActiveHandsCount] = useState<number>(0);
 
-  // Studio 7-Mode / Looper / Arp / Sample states
+  // Studio 7-Mode / Arp / Sample states
   const [studioBpm, setStudioBpm] = useState<number>(96);
-  const [looperBars, setLooperBars] = useState<number>(2);
-  const [isLoopRecording, setIsLoopRecording] = useState<boolean>(false);
-  const [isLoopPlaying, setIsLoopPlaying] = useState<boolean>(false);
-  const [loopLayerCount, setLoopLayerCount] = useState<number>(0);
-  const [metronomeEnabled, setMetronomeEnabled] = useState<boolean>(true);
   const [arpPattern, setArpPattern] = useState<ArpPatternType>('up');
   const [sampleUploadMsg, setSampleUploadMsg] = useState<string | null>(null);
   const [chordDegreeUi, setChordDegreeUi] = useState<number>(1);
@@ -648,15 +642,12 @@ export const ExtrasView: React.FC<ExtrasViewProps> = ({ onNavigate, initialSubTa
   const [activeChordPlayed, setActiveChordPlayed] = useState<ChordDefinition | null>(null);
   const [airChordFps, setAirChordFps] = useState<number>(0);
 
-  // Studio Controls (Root Key, Octave, Reverb, Tanpura, Recording, Backing Track)
+  // Studio Controls (Root Key, Octave, Reverb, Tanpura, Backing Track)
   const [selectedRootKey, setSelectedRootKey] = useState<string>('C');
   const [octaveShift, setOctaveShift] = useState<number>(0);
   const [reverbAmount, setReverbAmount] = useState<number>(0.28);
   const [isTanpuraOn, setIsTanpuraOn] = useState<boolean>(false);
   const [tanpuraVolume, setTanpuraVolume] = useState<number>(0.26);
-  const [isRecordingMusic, setIsRecordingMusic] = useState<boolean>(false);
-  const [recordedNotesCount, setRecordedNotesCount] = useState<number>(0);
-  const [isPlayingRecording, setIsPlayingRecording] = useState<boolean>(false);
   const [backingTrackName, setBackingTrackName] = useState<string | null>(null);
   const [isBackingPlaying, setIsBackingPlaying] = useState<boolean>(false);
 
@@ -680,6 +671,7 @@ export const ExtrasView: React.FC<ExtrasViewProps> = ({ onNavigate, initialSubTa
   const lastRenderedFingersRef = useRef<number>(-1);
   const lastRenderedZoneRef = useRef<number>(-1);
   const drumPadCooldownRef = useRef<Record<string, number>>({});
+  const drumPadPrevTipRef = useRef<Record<string, { x: number; y: number; insidePad: string | null; prevVy: number }>>({});
   const harpTipZoneRef = useRef<Record<number, number>>({});
   const lastVoicedKeyRef = useRef<string>('');
   const leftOnlyRef = useRef<boolean>(leftHandOnlyChords);
@@ -718,9 +710,6 @@ export const ExtrasView: React.FC<ExtrasViewProps> = ({ onNavigate, initialSubTa
 
   const handlePlayedScaleNote = (noteIndex: number) => {
     setActiveAirNoteIndex(noteIndex);
-    if (airMusicEngine.isRecording) {
-      setRecordedNotesCount(airMusicEngine.recordedNotes.length);
-    }
     setTimeout(() => {
       setActiveAirNoteIndex((prev) => (prev === noteIndex ? -1 : prev));
     }, 260);
@@ -871,6 +860,8 @@ export const ExtrasView: React.FC<ExtrasViewProps> = ({ onNavigate, initialSubTa
     setActiveChordPlayed(null);
     setRepeatingChordActive(null);
     setLeftHandNoteIndex(-1);
+    drumPadCooldownRef.current = {};
+    drumPadPrevTipRef.current = {};
     airMusicEngine.stopRepeatingChord();
     setAirChordFps(0);
     airChordLastTimeRef.current = -1;
@@ -920,6 +911,9 @@ export const ExtrasView: React.FC<ExtrasViewProps> = ({ onNavigate, initialSubTa
         const rightLm = hands.length >= 2 ? sortedHands[0] : hands[0];
         const leftLm = hands.length >= 2 ? sortedHands[1] : hands[0];
 
+        if (mode !== 'drum-pads') {
+          drumPadPrevTipRef.current = {};
+        }
         if (mode === 'air-harp') {
           airStudioVisuals.drawAirHarpStrings(ctx, w, h, airMusicEngine.activeScale);
           // Sweep any fingertip across the 8 vertical strings!
@@ -942,22 +936,41 @@ export const ExtrasView: React.FC<ExtrasViewProps> = ({ onNavigate, initialSubTa
           const padBoxes = airStudioVisuals.drawDrumPads(ctx, w, h);
           const nowMs = Date.now();
           hands.forEach((lm, hIdx) => {
-            [8, 12].forEach((tipIdx) => {
-              const tip = lm[tipIdx];
-              if (!tip) return;
-              const px = tip.x * w;
-              const py = tip.y * h;
-              padBoxes.forEach((box) => {
-                if (px >= box.x && px <= box.x + box.rw && py >= box.y && py <= box.y + box.rh) {
-                  const hitKey = `${hIdx}_${tipIdx}_${box.id}`;
-                  if (nowMs - (drumPadCooldownRef.current[hitKey] || 0) > 210) {
-                    drumPadCooldownRef.current[hitKey] = nowMs;
-                    airMusicEngine.playDrumPad(box.id, 0.92);
-                    airStudioVisuals.flashDrumPad(box.id);
-                  }
+            const tip = lm[8];
+            if (!tip) return;
+            const px = tip.x * w;
+            const py = tip.y * h;
+            const tipKey = `${hIdx}_8`;
+            const prev = drumPadPrevTipRef.current[tipKey];
+            const dy = prev ? tip.y - prev.y : 0;
+            const dx = prev ? tip.x - prev.x : 0;
+            const speed = Math.hypot(dx, dy);
+
+            let hoveredPadId: string | null = null;
+            for (const box of padBoxes) {
+              if (px >= box.x && px <= box.x + box.rw && py >= box.y && py <= box.y + box.rh) {
+                hoveredPadId = box.id;
+                const justEntered = prev ? prev.insidePad !== box.id : true;
+                const crispStrike = dy > 0.016 && (prev ? prev.prevVy <= 0.008 : false);
+                const padCooldownKey = `${hIdx}_${box.id}`;
+                const lastHitMs = drumPadCooldownRef.current[padCooldownKey] || 0;
+
+                if ((justEntered || crispStrike) && nowMs - lastHitMs >= 175) {
+                  drumPadCooldownRef.current[padCooldownKey] = nowMs;
+                  const velocity = Math.min(1.0, Math.max(0.58, 0.68 + speed * 7.5));
+                  airMusicEngine.playDrumPad(box.id, velocity, true);
+                  airStudioVisuals.flashDrumPad(box.id);
                 }
-              });
-            });
+                break;
+              }
+            }
+
+            drumPadPrevTipRef.current[tipKey] = {
+              x: tip.x,
+              y: tip.y,
+              insidePad: hoveredPadId,
+              prevVy: dy
+            };
           });
         } else if (mode === 'theremin') {
           if (rightLm && rightLm[8]) {
@@ -1096,14 +1109,69 @@ export const ExtrasView: React.FC<ExtrasViewProps> = ({ onNavigate, initialSubTa
             lastRenderedFingersRef.current = 0;
             setDetectedFingersCount(0);
           }
+        } else if (mode === 'air-chords') {
+          // 1-5 FINGER GESTURE CHORD SYSTEM: hold 1-5 fingers for continuous warm chord until next chord!
+          // If 2nd hand is raised (and not left-hand-only), play melody notes on top!
+          let activeFingerChord = airMusicEngine.repeatingChordFingers || 0;
+          let hasSecondHand = false;
+
+          if (hands.length > 0) {
+            const chordHandLm = hands.length >= 2 ? sortedHands[1] : hands[0];
+            const rightMelodyLm = hands.length >= 2 && !leftOnlyRef.current ? sortedHands[0] : undefined;
+
+            const fingerAnalysis = AirMusicEngine.detectRaisedFingers(chordHandLm);
+            const stableFingers = airMusicEngine.handleFingerChordTrigger(
+              fingerAnalysis.count,
+              chordTimbreRef.current,
+              (chord) => {
+                if (chord) {
+                  setActiveChordPlayed(chord);
+                  if (repeatChordRef.current) setRepeatingChordActive(chord);
+                }
+              },
+              repeatChordRef.current
+            );
+
+            if (stableFingers > 0) {
+              activeFingerChord = stableFingers;
+              if (stableFingers !== lastRenderedFingersRef.current) {
+                lastRenderedFingersRef.current = stableFingers;
+                setDetectedFingersCount(stableFingers);
+                setChordDegreeUi(stableFingers);
+              }
+            }
+
+            if (rightMelodyLm) {
+              hasSecondHand = true;
+              const leadZone = airMusicEngine.detectAirPianoZone(rightMelodyLm, true, 0);
+              airMusicEngine.handleAirScaleTrigger(
+                leadZone.zoneIndex,
+                leadZone.isPinched,
+                airTriggerModeRef.current,
+                (playedIdx) => handlePlayedScaleNote(playedIdx),
+                0
+              );
+              if (leadZone.zoneIndex !== lastRenderedZoneRef.current) {
+                lastRenderedZoneRef.current = leadZone.zoneIndex;
+                setActiveAirNoteIndex(leadZone.zoneIndex);
+              }
+            }
+          }
+
+          airStudioVisuals.drawFingerChordHud(
+            ctx,
+            w,
+            h,
+            activeFingerChord,
+            chordTimbreRef.current,
+            hasSecondHand,
+            lastRenderedZoneRef.current
+          );
         } else {
-          // CHORDS, JAM BAND & ARP MACHINE: Left hand picks I-VII + tilt quality, Right hand shapes voicing / melody!
+          // JAM BAND & ARP MACHINE: Left hand picks I-VII + tilt quality, Right hand shapes voicing / melody!
           let activeDeg = airMusicEngine.activeChordDegree || 1;
           let activeQual = airMusicEngine.activeChordQuality;
           let activeVoic = airMusicEngine.activeVoicingIndex || 1;
-          let vol = 0.72;
-          let cutoff = 4800;
-          let octDown = false;
 
           if (hands.length > 0) {
             const chordHandLm = hands.length >= 2 ? sortedHands[1] : hands[0];
@@ -1148,69 +1216,22 @@ export const ExtrasView: React.FC<ExtrasViewProps> = ({ onNavigate, initialSubTa
                 airMusicEngine.activeFilterCutoff = rShape.filterCutoff;
                 airMusicEngine.activeVoicingIndex = rShape.voicing;
                 setVoicingUi(rShape.voicing);
-              } else {
-                const rShape = AirMusicEngine.detectRightHandVoicing(rightShapeLm);
-                activeVoic = rShape.voicing;
-                vol = rShape.volume;
-                cutoff = rShape.filterCutoff;
-                octDown = rShape.octaveDown;
-                setVoicingUi(activeVoic);
               }
             }
 
-            if (mode === 'jam-band' || mode === 'arp-machine') {
-              airMusicEngine.activeChordDegree = activeDeg;
-              airMusicEngine.activeChordQuality = activeQual;
-              const preview = airMusicEngine.getVoicedChord(activeDeg, activeQual, activeVoic, octDown);
-              if (preview) setActiveChordPlayed(preview);
-            } else {
-              // CHORDS MODE: trigger & repeat chord in Organ (or chosen Left-Hand tone) until next chord!
-              const voicedKey = `${activeDeg}_${activeQual}_${activeVoic}_${octDown ? 1 : 0}`;
-              if (leftGesture.degree > 0 && voicedKey !== lastVoicedKeyRef.current) {
-                lastVoicedKeyRef.current = voicedKey;
-                const played = airMusicEngine.playVoicedChord(
-                  activeDeg,
-                  activeQual,
-                  activeVoic,
-                  chordTimbreRef.current,
-                  vol,
-                  cutoff,
-                  octDown,
-                  0.92
-                );
-                if (played) {
-                  setActiveChordPlayed(played);
-                  if (repeatChordRef.current) {
-                    const looped = airMusicEngine.startRepeatingChord(
-                      Math.min(5, activeDeg),
-                      chordTimbreRef.current,
-                      (c) => {
-                        if (c) setActiveChordPlayed(c);
-                      }
-                    );
-                    if (looped) setRepeatingChordActive(played);
-                  }
-                }
-              }
-            }
+            airMusicEngine.activeChordDegree = activeDeg;
+            airMusicEngine.activeChordQuality = activeQual;
+            const preview = airMusicEngine.getVoicedChord(activeDeg, activeQual, activeVoic, false);
+            if (preview) setActiveChordPlayed(preview);
           }
 
           airStudioVisuals.drawChordAndVoicingHud(ctx, w, h, activeDeg, activeQual, activeVoic);
         }
 
-        // Draw glowing cyan skeleton + fingertip comet trails + particles + in-air LOOP/UNDO buttons
+        // Draw glowing cyan skeleton + fingertip comet trails + particles
         if (hands.length > 0) {
           airStudioVisuals.drawGlowingHands(ctx, hands, w, h);
         }
-        airStudioVisuals.checkAndDrawAirButtons(
-          ctx,
-          hands,
-          w,
-          h,
-          airMusicEngine.isLoopRecording,
-          handleStudioLoopToggle,
-          handleStudioUndo
-        );
       } catch (e) {
         console.warn('Air music frame error:', e);
       }
@@ -1618,10 +1639,6 @@ export const ExtrasView: React.FC<ExtrasViewProps> = ({ onNavigate, initialSubTa
       airMusicEngine.stopBackingTrack();
       setIsTanpuraOn(false);
       setIsBackingPlaying(false);
-      setIsRecordingMusic(false);
-      setIsPlayingRecording(false);
-      setIsLoopRecording(false);
-      setIsLoopPlaying(false);
       setRepeatingChordActive(null);
       airStudioVisuals.reset();
       setIsDholPlaying(false);
@@ -1702,27 +1719,7 @@ export const ExtrasView: React.FC<ExtrasViewProps> = ({ onNavigate, initialSubTa
   const [selectedScale, setSelectedScale] = useState<ScaleType>('bilawal');
   const waveformCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const handleStudioLoopToggle = () => {
-    const res = airMusicEngine.toggleLoopRecord();
-    setIsLoopRecording(res.isRecording);
-    setIsLoopPlaying(res.isPlaying);
-    setLoopLayerCount(res.layerCount);
-  };
-
-  const handleStudioUndo = () => {
-    const count = airMusicEngine.undoLastLoopLayer();
-    setLoopLayerCount(count);
-    setIsLoopPlaying(airMusicEngine.isLoopPlaying);
-  };
-
-  const handleStudioClearLoop = () => {
-    airMusicEngine.clearLooper();
-    setIsLoopRecording(false);
-    setIsLoopPlaying(false);
-    setLoopLayerCount(0);
-  };
-
-  // Sync instruments, scales, root key, octave, reverb, chord repeat, looper, arp & jam band
+  // Sync instruments, scales, root key, octave, reverb, chord repeat, arp & jam band
   useEffect(() => {
     airMusicEngine.setInstrument(selectedInstrument);
   }, [selectedInstrument]);
@@ -1734,14 +1731,6 @@ export const ExtrasView: React.FC<ExtrasViewProps> = ({ onNavigate, initialSubTa
   useEffect(() => {
     airMusicEngine.setStudioBpm(studioBpm);
   }, [studioBpm]);
-
-  useEffect(() => {
-    airMusicEngine.looperBars = looperBars;
-  }, [looperBars]);
-
-  useEffect(() => {
-    airMusicEngine.metronomeEnabled = metronomeEnabled;
-  }, [metronomeEnabled]);
 
   useEffect(() => {
     airMusicEngine.setArpPattern(arpPattern);
@@ -1778,6 +1767,20 @@ export const ExtrasView: React.FC<ExtrasViewProps> = ({ onNavigate, initialSubTa
       setRepeatingChordActive(null);
     }
   }, [repeatChordUntilNext]);
+
+  useEffect(() => {
+    airMusicEngine.continuousChordSustain = continuousChordSustain;
+    const heldFingers = airMusicEngine.repeatingChordFingers;
+    if (heldFingers !== null && heldFingers > 0 && repeatChordUntilNext) {
+      airMusicEngine.startRepeatingChord(
+        heldFingers,
+        chordTimbre,
+        (c) => {
+          if (c) setActiveChordPlayed(c);
+        }
+      );
+    }
+  }, [continuousChordSustain]);
 
   useEffect(() => {
     airMusicEngine.setChordRepeatInterval(chordRepeatMs);
@@ -3223,7 +3226,7 @@ export const ExtrasView: React.FC<ExtrasViewProps> = ({ onNavigate, initialSubTa
                       </div>
                     </div>
 
-                    {/* Right 1 Col: PLAY MODE (1-7), LOOPER, TWO-HAND VOICES & SAMPLE LOADER */}
+                    {/* Right 1 Col: PLAY MODE (1-7), TEMPO, TWO-HAND VOICES & SAMPLE LOADER */}
                     <div className="space-y-4">
                       {/* PLAY MODE (1-7) */}
                       <div className="p-4 rounded-3xl border border-white/10 bg-[#0e0b1a]/90 backdrop-blur-md space-y-2.5">
@@ -3260,7 +3263,7 @@ export const ExtrasView: React.FC<ExtrasViewProps> = ({ onNavigate, initialSubTa
                           {[
                             { id: 'air-harp', title: '1 • Air Harp', desc: 'Sweep vertical strings' },
                             { id: 'air-scale', title: '2 • Air Keys', desc: '8-note keyboard strip' },
-                            { id: 'air-chords', title: '3 • Chords', desc: 'Left picks, Right shapes' },
+                            { id: 'air-chords', title: '3 • Chords', desc: '1–5 fingers sustain chord' },
                             { id: 'theremin', title: '4 • Theremin', desc: 'X = pitch, Y = volume' }
                           ].map((m) => (
                             <button
@@ -3319,8 +3322,8 @@ export const ExtrasView: React.FC<ExtrasViewProps> = ({ onNavigate, initialSubTa
                         {airMusicMode === 'air-chords' && (
                           <div className="pt-2 border-t border-white/5 space-y-1.5 text-[11px]">
                             <p className="text-slate-400 leading-relaxed">
-                              <strong className="text-slate-200">Left:</strong> 1-5=I-V, 🤘=VI, 👍=VII (tilt out=minor).{' '}
-                              <strong className="text-slate-200">Right:</strong> 1-4=voicing, height=vol, tilt=filter.
+                              <strong className="text-slate-200">1–5 Fingers:</strong> Hold any 1–5 fingers to sustain a smooth chord until the next chord.{' '}
+                              <strong className="text-slate-200">2nd Hand:</strong> Plays melody notes on top.
                             </p>
                             <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
                               <input
@@ -3353,85 +3356,23 @@ export const ExtrasView: React.FC<ExtrasViewProps> = ({ onNavigate, initialSubTa
                         )}
                       </div>
 
-                      {/* LOOPER (Bar-Synced + Undo + Metronome) */}
-                      <div className="p-4 rounded-3xl border border-white/10 bg-[#0e0b1a]/90 backdrop-blur-md space-y-2.5 text-xs">
+                      {/* TEMPO CONTROL (Jam Band & Arp Machine) */}
+                      <div className="p-4 rounded-3xl border border-white/10 bg-[#0e0b1a]/90 backdrop-blur-md space-y-2 text-xs">
                         <div className="flex items-center justify-between">
                           <span className="font-mono font-bold text-slate-300 uppercase tracking-wider text-[11px]">
-                            Looper ({loopLayerCount} layer{loopLayerCount !== 1 ? 's' : ''})
+                            Studio Tempo
                           </span>
-                          <span className="text-[10px] text-slate-400 font-mono">
-                            {isLoopRecording ? 'REC' : isLoopPlaying ? 'PLAYING' : 'READY'}
-                          </span>
+                          <span className="font-mono text-purple-300 font-bold">{studioBpm} BPM</span>
                         </div>
-
-                        <div className="grid grid-cols-2 gap-2 items-center">
-                          <span className="text-[11px] text-slate-400">Length</span>
-                          <select
-                            value={looperBars}
-                            onChange={(e) => setLooperBars(parseInt(e.target.value, 10))}
-                            className="bg-black/60 border border-white/10 rounded-lg px-2 py-1 text-[11px] text-white"
-                          >
-                            <option value={1}>1 bar</option>
-                            <option value={2}>2 bars</option>
-                            <option value={4}>4 bars</option>
-                          </select>
-                        </div>
-
-                        <div className="space-y-1">
-                          <div className="flex justify-between text-[11px] text-slate-400">
-                            <span>Tempo</span>
-                            <span className="font-mono text-purple-300">{studioBpm} BPM</span>
-                          </div>
-                          <input
-                            type="range"
-                            min={60}
-                            max={160}
-                            step={2}
-                            value={studioBpm}
-                            onChange={(e) => setStudioBpm(parseInt(e.target.value, 10))}
-                            className="w-full accent-[#7b39fc]"
-                          />
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            onClick={handleStudioLoopToggle}
-                            className={`py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition ${
-                              isLoopRecording
-                                ? 'bg-red-600 text-white animate-pulse'
-                                : 'bg-red-500/80 hover:bg-red-500 text-white'
-                            }`}
-                          >
-                            <CircleDot className="w-3.5 h-3.5" />
-                            <span>{isLoopRecording ? 'Stop Rec' : 'Loop'}</span>
-                          </button>
-                          <button
-                            onClick={handleStudioUndo}
-                            disabled={loopLayerCount === 0 && !isLoopRecording}
-                            className="py-2 rounded-xl bg-white/10 hover:bg-white/15 disabled:opacity-40 text-white font-bold text-xs flex items-center justify-center gap-1.5"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5" />
-                            <span>Undo</span>
-                          </button>
-                        </div>
-
-                        <div className="flex items-center justify-between pt-1">
-                          <label className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={metronomeEnabled}
-                              onChange={(e) => setMetronomeEnabled(e.target.checked)}
-                              className="accent-[#7b39fc]"
-                            />
-                            <span>Metronome click</span>
-                          </label>
-                          <button
-                            onClick={handleStudioClearLoop}
-                            className="text-[11px] text-slate-400 hover:text-red-300 font-semibold"
-                          >
-                            Clear Loop
-                          </button>
-                        </div>
+                        <input
+                          type="range"
+                          min={60}
+                          max={160}
+                          step={2}
+                          value={studioBpm}
+                          onChange={(e) => setStudioBpm(parseInt(e.target.value, 10))}
+                          className="w-full accent-[#7b39fc]"
+                        />
                       </div>
 
                       {/* TWO-HAND VOICES, REPEAT ORGAN CHORD & REAL SAMPLE UPLOAD */}
@@ -3483,9 +3424,9 @@ export const ExtrasView: React.FC<ExtrasViewProps> = ({ onNavigate, initialSubTa
                           </div>
                         </div>
 
-                        <div className="pt-2 border-t border-white/5 space-y-1.5">
+                        <div className="pt-2 border-t border-white/5 space-y-2">
                           <label className="flex items-center justify-between text-[11px] text-slate-200 cursor-pointer font-bold">
-                            <span>Repeat Chord Until Next ({chordTimbre})</span>
+                            <span>Hold / Repeat Chord Until Next ({chordTimbre})</span>
                             <input
                               type="checkbox"
                               checked={repeatChordUntilNext}
@@ -3494,15 +3435,39 @@ export const ExtrasView: React.FC<ExtrasViewProps> = ({ onNavigate, initialSubTa
                             />
                           </label>
                           {repeatChordUntilNext && (
-                            <input
-                              type="range"
-                              min={420}
-                              max={1500}
-                              step={40}
-                              value={chordRepeatMs}
-                              onChange={(e) => setChordRepeatMs(parseInt(e.target.value, 10))}
-                              className="w-full accent-[#7b39fc]"
-                            />
+                            <>
+                              <label className="flex items-center justify-between text-[10px] text-cyan-300 cursor-pointer font-semibold">
+                                <span>Continuous Smooth Sustain (Organ / Synth)</span>
+                                <input
+                                  type="checkbox"
+                                  checked={continuousChordSustain}
+                                  onChange={(e) => setContinuousChordSustain(e.target.checked)}
+                                  className="accent-cyan-400"
+                                />
+                              </label>
+                              {(!continuousChordSustain || !['organ', 'harmonium', 'synth'].includes(chordTimbre)) && (
+                                <input
+                                  type="range"
+                                  min={420}
+                                  max={1500}
+                                  step={40}
+                                  value={chordRepeatMs}
+                                  onChange={(e) => setChordRepeatMs(parseInt(e.target.value, 10))}
+                                  className="w-full accent-[#7b39fc]"
+                                />
+                              )}
+                              {repeatingChordActive && (
+                                <button
+                                  onClick={() => {
+                                    airMusicEngine.stopRepeatingChord();
+                                    setRepeatingChordActive(null);
+                                  }}
+                                  className="w-full py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-[10px] font-bold text-rose-200 transition"
+                                >
+                                  Stop Sustained Chord ({repeatingChordActive.name})
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
 
@@ -3731,68 +3696,11 @@ export const ExtrasView: React.FC<ExtrasViewProps> = ({ onNavigate, initialSubTa
                   </div>
                 )}
 
-                {/* Studio Recorder & Custom Backing Track Bar */}
+                {/* Custom Backing Track Bar */}
                 <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-black/40 border border-white/10 text-xs">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      onClick={() => {
-                        if (isRecordingMusic) {
-                          airMusicEngine.stopRecording();
-                          setIsRecordingMusic(false);
-                          setRecordedNotesCount(airMusicEngine.recordedNotes.length);
-                        } else {
-                          airMusicEngine.startRecording();
-                          setIsRecordingMusic(true);
-                          setRecordedNotesCount(0);
-                        }
-                      }}
-                      className={`px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 border transition ${
-                        isRecordingMusic
-                          ? 'bg-red-600 border-red-400 text-white animate-pulse'
-                          : 'bg-white/5 border-white/10 text-slate-200 hover:bg-white/10'
-                      }`}
-                    >
-                      <CircleDot className="w-3.5 h-3.5" />
-                      <span>{isRecordingMusic ? 'Stop Rec' : 'Record'}</span>
-                    </button>
-
-                    <button
-                      disabled={recordedNotesCount === 0 || isRecordingMusic}
-                      onClick={() => {
-                        if (isPlayingRecording) {
-                          airMusicEngine.stopPlayback();
-                          setIsPlayingRecording(false);
-                        } else {
-                          setIsPlayingRecording(true);
-                          airMusicEngine.playRecording(
-                            (_idx, note) => setActiveAirNoteIndex(note.noteIndex),
-                            () => {
-                              setIsPlayingRecording(false);
-                              setActiveAirNoteIndex(-1);
-                            }
-                          );
-                        }
-                      }}
-                      className="px-3 py-1.5 rounded-xl font-bold bg-[#7b39fc]/30 border border-[#7b39fc]/50 text-white disabled:opacity-40 flex items-center gap-1.5"
-                    >
-                      {isPlayingRecording ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                      <span>{isPlayingRecording ? 'Stop Replay' : `Play (${recordedNotesCount})`}</span>
-                    </button>
-
-                    {recordedNotesCount > 0 && (
-                      <button
-                        onClick={() => {
-                          airMusicEngine.clearRecording();
-                          setRecordedNotesCount(0);
-                          setIsPlayingRecording(false);
-                        }}
-                        className="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white"
-                        title="Clear recording"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
+                  <span className="text-[11px] font-bold text-slate-400">
+                    Optional Backing Loop Track
+                  </span>
 
                   {/* Custom Backing Loop Upload */}
                   <div className="flex flex-wrap items-center gap-2">

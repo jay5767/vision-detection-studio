@@ -412,12 +412,14 @@ export class AirMusicEngine {
     1: { lastZone: -1, lastTime: 0, wasPinched: false, smoothX: null, smoothY: null }
   };
 
-  // Repeating Chord Latch (repeats one chord until the next chord is played)
+  // Repeating / Continuous Chord Latch (holds smoothly until the next chord is played)
   public chordRepeatEnabled: boolean = true;
-  public chordRepeatIntervalMs: number = 820;
+  public continuousChordSustain: boolean = true;
+  public chordRepeatIntervalMs: number = 850;
   public repeatingChordFingers: number | null = null;
   public repeatingChordTimbre: InstrumentType = 'organ';
   private chordRepeatTimer: any = null;
+  private sustainedStoppers: Array<() => void> = [];
   private onChordPulseCallback?: (chord: ChordDefinition | null) => void;
 
   // Tanpura Drone state
@@ -451,7 +453,7 @@ export class AirMusicEngine {
   public activeVoicingIndex: number = 1; // 1=Triad, 2=Add9, 3=Maj7, 4=Sus4
   public activeChordDegree: number = 1; // 1..7 (I..VII)
   public activeChordQuality: 'major' | 'minor' = 'major';
-  public activeFilterCutoff: number = 4800;
+  public activeFilterCutoff: number = 2200;
 
   // Bar-Synced Looper (with Undo layers & non-recorded Metronome)
   public looperBars: number = 2;
@@ -610,9 +612,6 @@ export class AirMusicEngine {
       { inst: 'piano', url: '/samples/piano_c3.wav', baseFreq: 130.81, name: 'FluidR3 Grand C3' },
       { inst: 'piano', url: '/samples/piano_c4.wav', baseFreq: 261.63, name: 'FluidR3 Grand C4' },
       { inst: 'piano', url: '/samples/piano_c5.wav', baseFreq: 523.25, name: 'FluidR3 Grand C5' },
-      { inst: 'organ', url: '/samples/organ_c3.wav', baseFreq: 130.81, name: 'FluidR3 Rock Organ C3' },
-      { inst: 'organ', url: '/samples/organ_c4.wav', baseFreq: 261.63, name: 'FluidR3 Rock Organ C4' },
-      { inst: 'organ', url: '/samples/organ_c5.wav', baseFreq: 523.25, name: 'FluidR3 Rock Organ C5' },
       { inst: 'rhodes', url: '/samples/rhodes_c4.wav', baseFreq: 261.63, name: 'FluidR3 Rhodes C4' },
       { inst: 'rhodes', url: '/samples/rhodes_c5.wav', baseFreq: 523.25, name: 'FluidR3 Rhodes C5' },
       { inst: 'harpsichord', url: '/samples/harpsichord_c4.wav', baseFreq: 261.63, name: 'FluidR3 Harpsichord C4' }
@@ -1087,27 +1086,24 @@ export class AirMusicEngine {
       }
 
       case 'organ': {
-        // Drawbar Tonewheel Organ: rich harmonic stops + Leslie rotary modulation + key click
+        // Warm Silky Drawbar Organ: soothing 16'/8'/4' sine+triangle harmonics + warm 1350 Hz cabinet lowpass (no harsh grit)
         const voiceGain = this.audioCtx.createGain();
         const cabinetFilter = this.audioCtx.createBiquadFilter();
         cabinetFilter.type = 'lowpass';
-        cabinetFilter.frequency.setValueAtTime(Math.min(4200, freq * 8), startTime);
-        cabinetFilter.Q.setValueAtTime(0.9, startTime);
+        cabinetFilter.frequency.setValueAtTime(Math.min(filterCutoffOverride || 1450, freq * 4.5), startTime);
+        cabinetFilter.Q.setValueAtTime(0.6, startTime);
 
-        // Leslie rotary subtle pitch & amplitude shimmer
         const leslieLfo = this.audioCtx.createOscillator();
         const lesliePitchGain = this.audioCtx.createGain();
-        leslieLfo.frequency.setValueAtTime(5.6, startTime);
-        lesliePitchGain.gain.setValueAtTime(freq * 0.006, startTime);
+        leslieLfo.frequency.setValueAtTime(4.4, startTime);
+        lesliePitchGain.gain.setValueAtTime(freq * 0.0035, startTime);
         leslieLfo.connect(lesliePitchGain);
 
         const drawbars: Array<{ ratio: number; amp: number; type: OscillatorType }> = [
-          { ratio: 0.5, amp: 0.34, type: 'sine' },    // 16' sub-octave
-          { ratio: 1, amp: 0.64, type: 'sine' },      // 8' fundamental
-          { ratio: 1.5, amp: 0.24, type: 'sine' },    // 5-1/3' quint
-          { ratio: 2, amp: 0.40, type: 'sine' },      // 4' octave
-          { ratio: 3, amp: 0.16, type: 'triangle' },  // 2-2/3' nazard
-          { ratio: 4, amp: 0.12, type: 'sine' }       // 2' super-octave
+          { ratio: 0.5, amp: 0.30, type: 'sine' },
+          { ratio: 1, amp: 0.65, type: 'sine' },
+          { ratio: 1.5, amp: 0.12, type: 'sine' },
+          { ratio: 2, amp: 0.24, type: 'triangle' }
         ];
 
         drawbars.forEach((d) => {
@@ -1120,38 +1116,18 @@ export class AirMusicEngine {
           osc.connect(dg);
           dg.connect(cabinetFilter);
           osc.start(startTime);
-          osc.stop(startTime + durationSec + 0.14);
+          osc.stop(startTime + durationSec + 0.18);
         });
 
-        // Signature organ key-click transient (6ms)
-        const noiseBuf = this.getNoiseBuffer();
-        if (noiseBuf) {
-          const click = this.audioCtx.createBufferSource();
-          click.buffer = noiseBuf;
-          const cFilter = this.audioCtx.createBiquadFilter();
-          cFilter.type = 'bandpass';
-          cFilter.frequency.setValueAtTime(2600, startTime);
-          cFilter.Q.setValueAtTime(2.0, startTime);
-          const cGain = this.audioCtx.createGain();
-          cGain.gain.setValueAtTime(volume * 0.24, startTime);
-          cGain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.012);
-          click.connect(cFilter);
-          cFilter.connect(cGain);
-          cGain.connect(voiceGain);
-          click.start(startTime);
-          click.stop(startTime + 0.018);
-        }
-
-        // Organ sustain envelope: fast onset, steady full hold, clean release
         voiceGain.gain.setValueAtTime(0.0001, startTime);
-        voiceGain.gain.linearRampToValueAtTime(volume * 0.56, startTime + 0.014);
-        voiceGain.gain.setValueAtTime(volume * 0.54, startTime + Math.max(0.03, durationSec * 0.85));
-        voiceGain.gain.exponentialRampToValueAtTime(0.0001, startTime + durationSec + 0.11);
+        voiceGain.gain.linearRampToValueAtTime(volume * 0.5, startTime + 0.035);
+        voiceGain.gain.setValueAtTime(volume * 0.48, startTime + Math.max(0.05, durationSec * 0.85));
+        voiceGain.gain.exponentialRampToValueAtTime(0.0001, startTime + durationSec + 0.16);
 
         cabinetFilter.connect(voiceGain);
         this.routeVoice(voiceGain);
         leslieLfo.start(startTime);
-        leslieLfo.stop(startTime + durationSec + 0.14);
+        leslieLfo.stop(startTime + durationSec + 0.18);
         break;
       }
 
@@ -1331,8 +1307,8 @@ export class AirMusicEngine {
     };
   }
 
-  // Play full 3-note polyphonic chord simultaneously
-  public playPolyphonicChord(fingerCount: number, timbre: InstrumentType = 'piano', durationSec: number = 0.95): ChordDefinition | null {
+  // Play full 3-note polyphonic chord simultaneously with warm non-harsh filtering
+  public playPolyphonicChord(fingerCount: number, timbre: InstrumentType = 'organ', durationSec: number = 1.1): ChordDefinition | null {
     const chord = this.getScaleChord(fingerCount);
     if (!chord) return null;
 
@@ -1340,11 +1316,12 @@ export class AirMusicEngine {
     if (!this.audioCtx) return null;
 
     const now = this.audioCtx.currentTime;
-    const noteVolume = 0.28;
+    const noteVolume = 0.21;
+    const warmChordCutoff = Math.min(this.activeFilterCutoff || 1800, timbre === 'organ' ? 1350 : 2000);
 
     chord.frequencies.forEach((freq, idx) => {
-      // Gentle 12ms strum stagger makes chords sound natural and acoustic
-      this.playTone(freq, timbre, now + idx * 0.012, durationSec, noteVolume, this.activeFilterCutoff);
+      // Gentle 16ms strum stagger + warm filter prevents harsh overlapping spikes
+      this.playTone(freq, timbre, now + idx * 0.016, durationSec, noteVolume, warmChordCutoff);
     });
 
     if (this.isLoopRecording) {
@@ -1445,7 +1422,81 @@ export class AirMusicEngine {
     return bestFreq >= 2 ? best : this.lastDetectedFingerCount;
   }
 
-  // Start repeating a chord continuously until the next chord is played or stopped
+  // Continuous seamless chord sustain (never stops or gaps until next chord is played)
+  private startSustainedChordVoices(chord: ChordDefinition, timbre: InstrumentType) {
+    this.init();
+    if (!this.audioCtx || !this.dryGain) return;
+
+    this.stopSustainedVoicesOnly();
+
+    const ctx = this.audioCtx;
+    const now = ctx.currentTime;
+    const master = ctx.createGain();
+    const lpf = ctx.createBiquadFilter();
+    lpf.type = 'lowpass';
+    lpf.frequency.setValueAtTime(timbre === 'organ' ? 1180 : timbre === 'harmonium' ? 1400 : 1550, now);
+    lpf.Q.setValueAtTime(0.6, now);
+
+    // Gentle chorus shimmer
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    lfo.frequency.setValueAtTime(4.2, now);
+    lfoGain.gain.setValueAtTime(1.6, now);
+    lfo.connect(lfoGain);
+
+    master.gain.setValueAtTime(0.0001, now);
+    master.gain.linearRampToValueAtTime(0.24, now + 0.09);
+
+    lpf.connect(master);
+    this.routeVoice(master);
+    lfo.start(now);
+
+    const oscs: OscillatorNode[] = [];
+    chord.frequencies.forEach((freq) => {
+      const ratios = timbre === 'organ' ? [0.5, 1, 2] : [1, 2];
+      const amps = timbre === 'organ' ? [0.22, 0.58, 0.16] : [0.55, 0.18];
+      ratios.forEach((ratio, rIdx) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = timbre === 'harmonium' && rIdx === 0 ? 'sawtooth' : rIdx === 2 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq * ratio, now);
+        lfoGain.connect(osc.frequency);
+        g.gain.setValueAtTime(amps[rIdx] / Math.max(1, chord.frequencies.length), now);
+        osc.connect(g);
+        g.connect(lpf);
+        osc.start(now);
+        oscs.push(osc);
+      });
+    });
+
+    this.sustainedStoppers.push(() => {
+      const t = ctx.currentTime;
+      master.gain.cancelScheduledValues(t);
+      master.gain.setValueAtTime(master.gain.value, t);
+      master.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+      setTimeout(() => {
+        oscs.forEach((o) => {
+          try {
+            o.stop();
+            o.disconnect();
+          } catch {}
+        });
+        try {
+          lfo.stop();
+          lfo.disconnect();
+          master.disconnect();
+        } catch {}
+      }, 140);
+    });
+  }
+
+  private stopSustainedVoicesOnly() {
+    const prev = this.sustainedStoppers;
+    this.sustainedStoppers = [];
+    prev.forEach((fn) => fn());
+  }
+
+  // Start continuous or repeating chord until the next chord is played or stopped
   public startRepeatingChord(
     fingerCount: number,
     timbre: InstrumentType = 'organ',
@@ -1459,13 +1510,24 @@ export class AirMusicEngine {
     this.repeatingChordTimbre = timbre;
     this.onChordPulseCallback = onChordPulse;
 
-    const pulseDurSec = Math.max(0.45, (this.chordRepeatIntervalMs / 1000) * 0.88);
-    const first = this.playPolyphonicChord(fingerCount, timbre, pulseDurSec);
+    const isContinuousVoice =
+      this.continuousChordSustain && (timbre === 'organ' || timbre === 'harmonium' || timbre === 'synth');
+
+    if (isContinuousVoice) {
+      this.startSustainedChordVoices(chord, timbre);
+      this.activeChord = chord;
+      onChordPulse?.(chord);
+      return chord;
+    }
+
+    // Overlapping pulse mode for plucked/percussive instruments (zero silent gap)
+    const overlapDurSec = Math.max(1.15, (this.chordRepeatIntervalMs / 1000) * 1.42);
+    const first = this.playPolyphonicChord(fingerCount, timbre, overlapDurSec);
     onChordPulse?.(first);
 
     this.chordRepeatTimer = setInterval(() => {
       if (this.repeatingChordFingers === null) return;
-      const dur = Math.max(0.45, (this.chordRepeatIntervalMs / 1000) * 0.88);
+      const dur = Math.max(1.15, (this.chordRepeatIntervalMs / 1000) * 1.42);
       const played = this.playPolyphonicChord(this.repeatingChordFingers, this.repeatingChordTimbre, dur);
       this.onChordPulseCallback?.(played);
     }, this.chordRepeatIntervalMs);
@@ -1478,13 +1540,14 @@ export class AirMusicEngine {
       clearInterval(this.chordRepeatTimer);
       this.chordRepeatTimer = null;
     }
+    this.stopSustainedVoicesOnly();
     this.repeatingChordFingers = null;
     this.onChordPulseCallback = undefined;
   }
 
   public setChordRepeatInterval(ms: number) {
     this.chordRepeatIntervalMs = Math.max(380, Math.min(1800, ms));
-    if (this.repeatingChordFingers !== null) {
+    if (this.repeatingChordFingers !== null && !this.continuousChordSustain) {
       const f = this.repeatingChordFingers;
       const t = this.repeatingChordTimbre;
       const cb = this.onChordPulseCallback;
@@ -1494,6 +1557,9 @@ export class AirMusicEngine {
 
   public setRepeatingChordTimbre(timbre: InstrumentType) {
     this.repeatingChordTimbre = timbre;
+    if (this.repeatingChordFingers !== null) {
+      this.startRepeatingChord(this.repeatingChordFingers, timbre, this.onChordPulseCallback);
+    }
   }
 
   // Debounced finger chord trigger with repeating-chord latch (repeats until next chord)
@@ -1776,10 +1842,7 @@ export class AirMusicEngine {
       src.connect(g);
       this.routeVoice(g);
       src.start(now);
-
-      if (padId !== 'kick') {
-        return;
-      }
+      return;
     }
 
     const noiseBuf = this.getNoiseBuffer();
