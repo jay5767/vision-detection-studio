@@ -139,11 +139,22 @@ export const FitnessView: React.FC<FitnessViewProps> = ({ onNavigate, initialExe
   targetRepsRef.current = targetReps;
   const voiceCoachEnabledRef = useRef(voiceCoachEnabled);
   voiceCoachEnabledRef.current = voiceCoachEnabled;
+  const sessionSecondsRef = useRef(sessionSeconds);
+  sessionSecondsRef.current = sessionSeconds;
+  const caloriesBurnedRef = useRef(caloriesBurned);
+  caloriesBurnedRef.current = caloriesBurned;
+  const formScoreRef = useRef(repAnalysis.formScore);
+  formScoreRef.current = repAnalysis.formScore;
+  const sessionSavedRef = useRef<boolean>(false);
 
   // Sync tracker on exercise change
   useEffect(() => {
     trackerRef.current.setExercise(trackedExercise);
     lastTrackedRepsRef.current = 0;
+    sessionSavedRef.current = false;
+    setSessionSeconds(0);
+    setCaloriesBurned(0);
+    setSavedSuccess(false);
     setRepAnalysis((prev) => ({
       ...prev,
       reps: 0,
@@ -238,6 +249,11 @@ export const FitnessView: React.FC<FitnessViewProps> = ({ onNavigate, initialExe
 
       trackerRef.current.setExercise(trackedExerciseRef.current);
       lastTrackedRepsRef.current = 0;
+      sessionSavedRef.current = false;
+      setSessionSeconds(0);
+      setCaloriesBurned(0);
+      setSavedSuccess(false);
+      setShowSummaryModal(false);
 
       // IMPORTANT: update ref synchronously BEFORE launching RAF loop!
       controlStateRef.current = 'running';
@@ -309,8 +325,10 @@ export const FitnessView: React.FC<FitnessViewProps> = ({ onNavigate, initialExe
   const resetSession = () => {
     trackerRef.current.reset();
     lastTrackedRepsRef.current = 0;
+    sessionSavedRef.current = false;
     setSessionSeconds(0);
     setCaloriesBurned(0);
+    setSavedSuccess(false);
     setRepAnalysis((prev) => ({
       ...prev,
       reps: 0,
@@ -374,11 +392,17 @@ export const FitnessView: React.FC<FitnessViewProps> = ({ onNavigate, initialExe
             const prevReps = lastTrackedRepsRef.current;
             const analysis = trackerRef.current.update(rawLandmarks);
             setRepAnalysis(analysis);
+            formScoreRef.current = analysis.formScore;
 
-            // Calculate calories
+            // Calculate calories accurately (Plank uses seconds held = 3s per interval rep)
             const activeEx = trackedExerciseRef.current;
             const calPerRep = EXERCISE_DEFINITIONS[activeEx]?.caloriesPerRep || 0.3;
-            setCaloriesBurned(parseFloat((analysis.reps * calPerRep).toFixed(1)));
+            const totalCals =
+              activeEx === 'plank'
+                ? parseFloat((analysis.reps * 3 * calPerRep).toFixed(1))
+                : parseFloat((analysis.reps * calPerRep).toFixed(1));
+            setCaloriesBurned(totalCals);
+            caloriesBurnedRef.current = totalCals;
 
             // If a rep was just completed!
             if (analysis.reps > prevReps) {
@@ -389,6 +413,7 @@ export const FitnessView: React.FC<FitnessViewProps> = ({ onNavigate, initialExe
               if (analysis.reps >= goal) {
                 fitnessAudioCoach.playCelebrationFanfare();
                 confetti({ particleCount: 80, spread: 80, origin: { y: 0.6 } });
+                saveWorkoutToTracker(true, analysis.reps, totalCals, analysis.formScore);
                 stopSession(true);
                 return;
               }
@@ -417,28 +442,53 @@ export const FitnessView: React.FC<FitnessViewProps> = ({ onNavigate, initialExe
     animFrameIdRef.current = requestAnimationFrame(renderPoseLoop);
   };
 
-  // Save Workout to localStorage
-  const saveWorkoutToTracker = () => {
+  // Save Workout to localStorage (reads mutable refs to prevent stale closure counts & duplicates)
+  const saveWorkoutToTracker = (
+    autoClose: boolean = false,
+    repsOverride?: number,
+    calsOverride?: number,
+    formOverride?: number
+  ) => {
+    if (sessionSavedRef.current) {
+      setSavedSuccess(true);
+      return;
+    }
     try {
+      const repsFinal = repsOverride ?? Math.max(repAnalysis.reps, lastTrackedRepsRef.current);
+      if (repsFinal <= 0) return;
+
+      const secsFinal = Math.max(1, sessionSecondsRef.current);
+      const exId = trackedExerciseRef.current;
+      const calRate = EXERCISE_DEFINITIONS[exId]?.caloriesPerRep || 0.3;
+      const computedCals =
+        exId === 'plank' ? repsFinal * 3 * calRate : repsFinal * calRate;
+      const calsFinal = parseFloat((calsOverride ?? Math.max(caloriesBurnedRef.current, computedCals)).toFixed(1));
+      const formFinal = formOverride ?? formScoreRef.current;
+
       const historyJson = localStorage.getItem('omnivision_workout_history');
       const history = historyJson ? JSON.parse(historyJson) : [];
       const newEntry = {
         id: Math.random().toString(36).substring(7),
         timestamp: Date.now(),
         type: 'fitness',
-        title: `${EXERCISE_DEFINITIONS[trackedExercise]?.name || 'Workout'} (${repAnalysis.reps} reps)`,
-        durationMinutes: Math.max(1, Math.round(sessionSeconds / 60)),
-        caloriesBurned: Math.max(1, Math.round(caloriesBurned)),
-        repsOrScore: repAnalysis.reps,
-        formScore: repAnalysis.formScore
+        title: `${EXERCISE_DEFINITIONS[exId]?.name || 'Workout'} (${repsFinal} ${exId === 'plank' ? 'intervals' : 'reps'})`,
+        durationMinutes: parseFloat((secsFinal / 60).toFixed(2)),
+        durationSeconds: secsFinal,
+        caloriesBurned: calsFinal,
+        repsOrScore: repsFinal,
+        formScore: formFinal
       };
       history.unshift(newEntry);
       localStorage.setItem('omnivision_workout_history', JSON.stringify(history));
+      window.dispatchEvent(new CustomEvent('omnivision:workout-updated'));
+      sessionSavedRef.current = true;
       setSavedSuccess(true);
-      setTimeout(() => {
-        setShowSummaryModal(false);
-        setSavedSuccess(false);
-      }, 1500);
+
+      if (!autoClose) {
+        setTimeout(() => {
+          setShowSummaryModal(false);
+        }, 1200);
+      }
     } catch (e) {
       console.error('Failed to save workout:', e);
     }
@@ -1039,7 +1089,15 @@ export const FitnessView: React.FC<FitnessViewProps> = ({ onNavigate, initialExe
             </div>
 
             {savedSuccess ? (
-              <p className="text-xs font-bold text-emerald-400">✅ Saved to Workout Tracker!</p>
+              <div className="space-y-3">
+                <p className="text-xs font-bold text-emerald-400">✅ Saved to Progress Tracker!</p>
+                <button
+                  onClick={() => setShowSummaryModal(false)}
+                  className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs transition"
+                >
+                  Close Summary
+                </button>
+              </div>
             ) : (
               <div className="flex items-center gap-3">
                 <button
@@ -1049,7 +1107,7 @@ export const FitnessView: React.FC<FitnessViewProps> = ({ onNavigate, initialExe
                   Dismiss
                 </button>
                 <button
-                  onClick={saveWorkoutToTracker}
+                  onClick={() => saveWorkoutToTracker(false)}
                   className="w-1/2 btn-purple py-2.5 rounded-xl font-bold text-xs shadow-lg shadow-[#7b39fc]/30"
                 >
                   Save to Tracker

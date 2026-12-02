@@ -56,7 +56,11 @@ export const FitnessSection: React.FC = () => {
   };
 
   const exerciseInfo = EXERCISE_DEFINITIONS[selectedExercise];
-  const totalCalories = (analysis.reps * exerciseInfo.caloriesPerRep).toFixed(1);
+  const totalCalories = (
+    selectedExercise === 'plank'
+      ? analysis.reps * 3 * exerciseInfo.caloriesPerRep
+      : analysis.reps * exerciseInfo.caloriesPerRep
+  ).toFixed(1);
   const goalProgress = Math.min(100, Math.round((analysis.reps / targetGoal) * 100));
 
   return (

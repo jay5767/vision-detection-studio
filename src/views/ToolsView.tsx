@@ -31,6 +31,7 @@ interface WorkoutLog {
   type: string;
   title: string;
   durationMinutes: number;
+  durationSeconds?: number;
   caloriesBurned: number;
   repsOrScore?: number;
   formScore?: number;
@@ -431,52 +432,65 @@ export const ToolsView: React.FC<ToolsViewProps> = ({ onNavigate }) => {
 
   useEffect(() => {
     loadWorkoutLogs();
+    const handleUpdate = () => loadWorkoutLogs();
+    window.addEventListener('omnivision:workout-updated', handleUpdate);
+    window.addEventListener('storage', handleUpdate);
+    return () => {
+      window.removeEventListener('omnivision:workout-updated', handleUpdate);
+      window.removeEventListener('storage', handleUpdate);
+    };
   }, []);
 
   const loadWorkoutLogs = () => {
     try {
       const data = localStorage.getItem('omnivision_workout_history');
       if (data) {
-        setWorkoutLogs(JSON.parse(data));
+        const parsed = JSON.parse(data);
+        setWorkoutLogs(Array.isArray(parsed) ? parsed : []);
       } else {
-        // Sample default entries
-        const defaults: WorkoutLog[] = [
-          {
-            id: '1',
-            timestamp: Date.now() - 86400000 * 2,
-            type: 'fitness',
-            title: 'Squats AI Coach (20 reps)',
-            durationMinutes: 12,
-            caloriesBurned: 45,
-            repsOrScore: 20,
-            formScore: 95
-          },
-          {
-            id: '2',
-            timestamp: Date.now() - 86400000,
-            type: 'yoga',
-            title: '15-Minute Daily Yoga Routine',
-            durationMinutes: 15,
-            caloriesBurned: 60
-          }
-        ];
-        localStorage.setItem('omnivision_workout_history', JSON.stringify(defaults));
-        setWorkoutLogs(defaults);
+        setWorkoutLogs([]);
       }
     } catch {
-      // ignore
+      setWorkoutLogs([]);
     }
   };
 
   const clearLogs = () => {
-    localStorage.removeItem('omnivision_workout_history');
+    localStorage.setItem('omnivision_workout_history', '[]');
     setWorkoutLogs([]);
   };
 
-  // Aggregated Stats
-  const totalMinutes = workoutLogs.reduce((acc, log) => acc + (log.durationMinutes || 0), 0);
-  const totalCalories = workoutLogs.reduce((acc, log) => acc + (log.caloriesBurned || 0), 0);
+  const deleteLog = (id: string) => {
+    const next = workoutLogs.filter((l) => l.id !== id);
+    localStorage.setItem('omnivision_workout_history', JSON.stringify(next));
+    setWorkoutLogs(next);
+  };
+
+  const formatTrackerDuration = (seconds: number) => {
+    const s = Math.max(0, Math.round(seconds));
+    const mins = Math.floor(s / 60);
+    const rem = s % 60;
+    if (mins === 0) return `${rem}s`;
+    if (rem === 0) return `${mins}m`;
+    return `${mins}m ${rem}s`;
+  };
+
+  // Accurate aggregated stats
+  const totalSeconds = workoutLogs.reduce(
+    (acc, log) => acc + (log.durationSeconds ?? Math.round((log.durationMinutes || 0) * 60)),
+    0
+  );
+  const totalDurationDisplay = formatTrackerDuration(totalSeconds);
+  const totalCalories = parseFloat(
+    workoutLogs.reduce((acc, log) => acc + (Number(log.caloriesBurned) || 0), 0).toFixed(1)
+  );
   const totalWorkouts = workoutLogs.length;
+  const totalRepsSum = workoutLogs.reduce((acc, log) => acc + (Number(log.repsOrScore) || 0), 0);
+  const formLogs = workoutLogs.filter((l) => typeof l.formScore === 'number');
+  const avgFormAccuracy =
+    formLogs.length > 0
+      ? Math.round(formLogs.reduce((acc, l) => acc + (l.formScore || 0), 0) / formLogs.length)
+      : null;
 
   return (
     <div style={{ fontFamily: "'Manrope', sans-serif" }} className="space-y-8 pb-16 text-white">
@@ -1260,17 +1274,17 @@ export const ToolsView: React.FC<ToolsViewProps> = ({ onNavigate }) => {
       {activeTool === 'tracker' && (
         <div className="space-y-6">
           {/* Top Aggregate Metric Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-5 rounded-3xl border border-white/10 bg-white/[0.02] backdrop-blur-md">
               <span className="text-xs text-slate-400 font-bold uppercase tracking-wider block mb-1">
-                Total Workout Minutes
+                Total Active Time
               </span>
-              <p className="text-3xl font-black text-white font-mono">{totalMinutes} mins</p>
+              <p className="text-3xl font-black text-white font-mono">{totalDurationDisplay}</p>
             </div>
 
             <div className="p-5 rounded-3xl border border-white/10 bg-white/[0.02] backdrop-blur-md">
               <span className="text-xs text-slate-400 font-bold uppercase tracking-wider block mb-1">
-                Estimated Calories
+                Calories Burned
               </span>
               <p className="text-3xl font-black text-amber-400 font-mono">{totalCalories} kcal</p>
             </div>
@@ -1279,7 +1293,14 @@ export const ToolsView: React.FC<ToolsViewProps> = ({ onNavigate }) => {
               <span className="text-xs text-slate-400 font-bold uppercase tracking-wider block mb-1">
                 Completed Sessions
               </span>
-              <p className="text-3xl font-black text-purple-300 font-mono">{totalWorkouts} sessions</p>
+              <p className="text-3xl font-black text-purple-300 font-mono">{totalWorkouts}</p>
+            </div>
+
+            <div className="p-5 rounded-3xl border border-white/10 bg-white/[0.02] backdrop-blur-md">
+              <span className="text-xs text-slate-400 font-bold uppercase tracking-wider block mb-1">
+                Total Reps {avgFormAccuracy !== null ? `• ${avgFormAccuracy}% Avg Form` : ''}
+              </span>
+              <p className="text-3xl font-black text-emerald-400 font-mono">{totalRepsSum}</p>
             </div>
           </div>
 
@@ -1327,11 +1348,20 @@ export const ToolsView: React.FC<ToolsViewProps> = ({ onNavigate }) => {
                     </div>
 
                     <div className="flex items-center gap-4 text-xs font-mono">
-                      <span className="text-slate-300">{log.durationMinutes} mins</span>
-                      <span className="text-amber-400 font-bold">{log.caloriesBurned} kcal</span>
-                      {log.formScore && (
+                      <span className="text-slate-300">
+                        {formatTrackerDuration(log.durationSeconds ?? Math.round((log.durationMinutes || 0) * 60))}
+                      </span>
+                      <span className="text-amber-400 font-bold">{parseFloat((log.caloriesBurned || 0).toFixed(1))} kcal</span>
+                      {typeof log.formScore === 'number' && (
                         <span className="text-emerald-400 font-bold">{log.formScore}% accuracy</span>
                       )}
+                      <button
+                        onClick={() => deleteLog(log.id)}
+                        className="p-1 rounded-lg bg-white/5 hover:bg-red-500/20 text-slate-400 hover:text-red-300 transition"
+                        title="Remove log entry"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
                 ))}

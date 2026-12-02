@@ -76,7 +76,7 @@ export const EXERCISE_DEFINITIONS: Record<ExerciseType, ExerciseInfo> = {
     ],
     targetAngleThresholds: {
       startAngle: 145,
-      targetAngle: 50,
+      targetAngle: 58,
       hysteresis: 15
     }
   },
@@ -309,13 +309,13 @@ export const EXERCISE_DEFINITIONS: Record<ExerciseType, ExerciseInfo> = {
     ],
     targetAngleThresholds: {
       startAngle: 120,
-      targetAngle: 175,
-      hysteresis: 15
+      targetAngle: 158,
+      hysteresis: 12
     }
   }
 };
 
-// Rep state tracking class with smoothing
+// Rep state tracking class with visibility checks, form analysis & bounce guard
 export class RepTracker {
   private exercise: ExerciseType = 'squats';
   private repCount: number = 0;
@@ -324,6 +324,7 @@ export class RepTracker {
   private smoothedAngle: number = 180;
   private goodFormHistory: boolean[] = [];
   private plankHoldStartMs: number = 0;
+  private lastRepAtMs: number = 0;
 
   constructor(exercise: ExerciseType) {
     this.setExercise(exercise);
@@ -331,6 +332,14 @@ export class RepTracker {
 
   private isLowToHighExercise(ex: ExerciseType): boolean {
     return ex === 'shoulder_press' || ex === 'jumping_jacks' || ex === 'glute_bridge';
+  }
+
+  private isArmFocusedExercise(ex: ExerciseType): boolean {
+    return ex === 'pushups' || ex === 'bicep_curls' || ex === 'shoulder_press' || ex === 'jumping_jacks';
+  }
+
+  private areVisible(points: Array<{ visibility?: number } | undefined>, minVis: number = 0.4): boolean {
+    return points.every((p) => p && (p.visibility ?? 0.85) >= minVis);
   }
 
   public setExercise(exercise: ExerciseType) {
@@ -342,6 +351,7 @@ export class RepTracker {
     this.smoothedAngle = this.lastAngle;
     this.goodFormHistory = [];
     this.plankHoldStartMs = 0;
+    this.lastRepAtMs = 0;
   }
 
   public getRepCount(): number {
@@ -355,32 +365,39 @@ export class RepTracker {
     this.smoothedAngle = def?.targetAngleThresholds?.startAngle ?? 170;
     this.goodFormHistory = [];
     this.plankHoldStartMs = 0;
+    this.lastRepAtMs = 0;
   }
 
-  // Analyzes landmarks frame-by-frame and returns current progress
+  // Analyzes landmarks frame-by-frame and returns accurate angle, reps & form score
   public update(landmarks: any[]): RepAnalysis {
+    const cfg = EXERCISE_DEFINITIONS[this.exercise];
+    const thresholds = cfg?.targetAngleThresholds || { startAngle: 160, targetAngle: 90, hysteresis: 15 };
+    const prevFormScore =
+      this.goodFormHistory.length > 0
+        ? Math.round((this.goodFormHistory.filter(Boolean).length / this.goodFormHistory.length) * 100)
+        : 100;
+
     if (!landmarks || landmarks.length < 33) {
       return {
-        currentAngle: 0,
-        targetAngle: 90,
+        currentAngle: Math.round(this.smoothedAngle),
+        targetAngle: thresholds.targetAngle,
         progressPercent: 0,
         state: this.state,
         reps: this.repCount,
-        feedback: 'Position full body in camera frame',
-        formScore: 100,
+        feedback: 'Position your body in camera frame',
+        formScore: prevFormScore,
         isInGoodForm: false
       };
     }
 
-    const cfg = EXERCISE_DEFINITIONS[this.exercise];
-    const thresholds = cfg?.targetAngleThresholds || { startAngle: 160, targetAngle: 90, hysteresis: 15 };
-    let measuredAngle = 180;
-    let feedback = '';
-    let isInGoodForm = true;
-
-    // Pick best visible side (Left vs Right)
-    const leftVis = (landmarks[11]?.visibility ?? 0) + (landmarks[23]?.visibility ?? 0) + (landmarks[25]?.visibility ?? 0);
-    const rightVis = (landmarks[12]?.visibility ?? 0) + (landmarks[24]?.visibility ?? 0) + (landmarks[26]?.visibility ?? 0);
+    // Pick best visible side using the active joints for this exercise
+    const useArmVis = this.isArmFocusedExercise(this.exercise);
+    const leftVis = useArmVis
+      ? (landmarks[11]?.visibility ?? 0) + (landmarks[13]?.visibility ?? 0) + (landmarks[15]?.visibility ?? 0)
+      : (landmarks[23]?.visibility ?? 0) + (landmarks[25]?.visibility ?? 0) + (landmarks[27]?.visibility ?? 0);
+    const rightVis = useArmVis
+      ? (landmarks[12]?.visibility ?? 0) + (landmarks[14]?.visibility ?? 0) + (landmarks[16]?.visibility ?? 0)
+      : (landmarks[24]?.visibility ?? 0) + (landmarks[26]?.visibility ?? 0) + (landmarks[28]?.visibility ?? 0);
     const useLeft = leftVis >= rightVis;
 
     const shoulder = useLeft ? landmarks[11] : landmarks[12];
@@ -390,13 +407,58 @@ export class RepTracker {
     const knee = useLeft ? landmarks[25] : landmarks[26];
     const ankle = useLeft ? landmarks[27] : landmarks[28];
 
+    // Check required landmark visibility so off-screen joints don't count phantom reps
+    let requiredVisible = true;
+    let visibilityHint = 'Step back so full active joints are visible';
+    if (this.exercise === 'bicep_curls' || this.exercise === 'shoulder_press' || this.exercise === 'pushups') {
+      requiredVisible = this.areVisible([shoulder, elbow, wrist]);
+      visibilityHint = 'Keep shoulder, elbow & wrist visible in frame';
+    } else if (this.exercise === 'jumping_jacks') {
+      requiredVisible = this.areVisible([shoulder, wrist, hip]);
+      visibilityHint = 'Step back so shoulders, hips & wrists are visible';
+    } else if (this.exercise === 'squats' || this.exercise === 'burpee' || this.exercise === 'glute_bridge') {
+      requiredVisible = this.areVisible([hip, knee, ankle]);
+      visibilityHint = 'Step back so hips, knees & ankles are visible';
+    } else if (this.exercise === 'lunge') {
+      const lOk = this.areVisible([landmarks[23], landmarks[25], landmarks[27]]);
+      const rOk = this.areVisible([landmarks[24], landmarks[26], landmarks[28]]);
+      requiredVisible = lOk || rOk;
+      visibilityHint = 'Keep hips, knees & ankles visible in frame';
+    } else {
+      requiredVisible = this.areVisible([shoulder, hip, knee]);
+      visibilityHint = 'Keep torso, hips & knees visible in frame';
+    }
+
+    if (!requiredVisible) {
+      if (this.exercise === 'plank') this.plankHoldStartMs = 0;
+      return {
+        currentAngle: Math.round(this.smoothedAngle),
+        targetAngle: thresholds.targetAngle,
+        progressPercent: 0,
+        state: this.state,
+        reps: this.repCount,
+        feedback: visibilityHint,
+        formScore: prevFormScore,
+        isInGoodForm: false
+      };
+    }
+
+    let measuredAngle = 180;
+    let feedback = '';
+    let isInGoodForm = true;
+    let lockoutPoseValid = true;
+
     switch (this.exercise) {
       case 'squats': {
         measuredAngle = calculateAngle(hip, knee, ankle);
-        if (measuredAngle <= thresholds.targetAngle) {
-          feedback = '🔥 Perfect Depth! Drive up!';
+        const torsoAngle = this.areVisible([shoulder, hip, knee]) ? calculateAngle(shoulder, hip, knee) : 90;
+        isInGoodForm = torsoAngle >= 48; // Prevent excessive forward folding
+        if (!isInGoodForm) {
+          feedback = 'Keep chest upright during squat';
+        } else if (measuredAngle <= thresholds.targetAngle + 5) {
+          feedback = '🔥 Great Depth! Drive up!';
         } else if (measuredAngle < 130) {
-          feedback = 'Go lower! Aim for 90°';
+          feedback = 'Go lower — aim near 90°';
         } else {
           feedback = 'Squat down smoothly';
         }
@@ -405,74 +467,101 @@ export class RepTracker {
 
       case 'pushups': {
         measuredAngle = calculateAngle(shoulder, elbow, wrist);
-        if (measuredAngle <= thresholds.targetAngle) {
-          feedback = '🔥 Chest down! Push up!';
+        if (this.areVisible([shoulder, hip, ankle], 0.35)) {
+          const bodyLine = calculateAngle(shoulder, hip, ankle);
+          isInGoodForm = bodyLine >= 145;
+        }
+        if (!isInGoodForm) {
+          feedback = 'Keep body straight — avoid hip sag';
+        } else if (measuredAngle <= thresholds.targetAngle + 5) {
+          feedback = '🔥 Chest low! Push up!';
         } else if (measuredAngle < 125) {
           feedback = 'Lower chest closer to ground';
         } else {
-          feedback = 'Lower your body slowly';
+          feedback = 'Lower body slowly with control';
         }
         break;
       }
 
       case 'bicep_curls': {
         measuredAngle = calculateAngle(shoulder, elbow, wrist);
-        if (measuredAngle <= thresholds.targetAngle) {
+        const torsoSwing = Math.abs((elbow.x ?? 0) - (shoulder.x ?? 0));
+        isInGoodForm = torsoSwing < 0.16;
+        if (!isInGoodForm) {
+          feedback = 'Pin elbows close to your sides';
+        } else if (measuredAngle <= thresholds.targetAngle + 4) {
           feedback = '💪 Squeeze peak bicep!';
-        } else if (measuredAngle < 100) {
-          feedback = 'Keep curling to shoulder';
+        } else if (measuredAngle < 105) {
+          feedback = 'Keep curling toward shoulder';
         } else {
-          feedback = 'Curl arms upward';
+          feedback = 'Curl forearm up smoothly';
         }
         break;
       }
 
       case 'jumping_jacks': {
         measuredAngle = calculateAngle(hip, shoulder, wrist);
-        if (measuredAngle >= thresholds.targetAngle) {
-          feedback = '⚡ Reach high overhead!';
+        // Require wrists at or above shoulder height for true top reach
+        lockoutPoseValid = wrist.y <= shoulder.y + 0.05;
+        isInGoodForm = Math.abs((landmarks[15]?.y ?? 0) - (landmarks[16]?.y ?? 0)) < 0.22;
+        if (measuredAngle >= thresholds.targetAngle && lockoutPoseValid) {
+          feedback = '⚡ Hands high! Jump back down';
         } else {
-          feedback = 'Jump outward & raise arms';
+          feedback = 'Jump outward & raise arms overhead';
         }
         break;
       }
 
       case 'shoulder_press': {
         measuredAngle = calculateAngle(shoulder, elbow, wrist);
-        if (measuredAngle >= thresholds.targetAngle) {
-          feedback = '⚡ Locked out overhead!';
-        } else if (measuredAngle > 120) {
-          feedback = 'Press all the way up';
+        // Must have wrist above shoulder so resting arms at sides (175°) never triggers lockout!
+        lockoutPoseValid = wrist.y < shoulder.y - 0.05;
+        isInGoodForm = Math.abs((elbow.x ?? 0) - (shoulder.x ?? 0)) < 0.25;
+        if (!lockoutPoseValid && measuredAngle > 140) {
+          feedback = 'Raise hands to shoulder level to start';
+        } else if (measuredAngle >= thresholds.targetAngle - 5 && lockoutPoseValid) {
+          feedback = '⚡ Locked out overhead! Lower smoothly';
+        } else if (measuredAngle > 120 && lockoutPoseValid) {
+          feedback = 'Press all the way overhead';
         } else {
-          feedback = 'Press straight overhead';
+          feedback = 'Press straight up from shoulders';
         }
         break;
       }
 
       case 'plank': {
-        measuredAngle = calculateAngle(shoulder, hip, ankle);
-        isInGoodForm = measuredAngle >= 155;
+        const endPt = this.areVisible([ankle], 0.35) ? ankle : knee;
+        measuredAngle = calculateAngle(shoulder, hip, endPt);
+        isInGoodForm = measuredAngle >= 152;
         feedback = isInGoodForm
           ? '🔥 Rock-solid plank! Hold core tight!'
-          : 'Align hips with shoulders & ankles';
+          : 'Align hips with shoulders & legs';
         break;
       }
 
       case 'lunge': {
-        const lKnee = calculateAngle(landmarks[23], landmarks[25], landmarks[27]);
-        const rKnee = calculateAngle(landmarks[24], landmarks[26], landmarks[28]);
+        const lOk = this.areVisible([landmarks[23], landmarks[25], landmarks[27]]);
+        const rOk = this.areVisible([landmarks[24], landmarks[26], landmarks[28]]);
+        const lKnee = lOk ? calculateAngle(landmarks[23], landmarks[25], landmarks[27]) : 180;
+        const rKnee = rOk ? calculateAngle(landmarks[24], landmarks[26], landmarks[28]) : 180;
         measuredAngle = Math.min(lKnee, rKnee);
-        if (measuredAngle <= thresholds.targetAngle) {
+        isInGoodForm = Math.abs((shoulder.x ?? 0) - (hip.x ?? 0)) < 0.16;
+        if (!isInGoodForm) {
+          feedback = 'Keep torso tall over hips';
+        } else if (measuredAngle <= thresholds.targetAngle + 5) {
           feedback = '🔥 Great lunge depth! Push up!';
         } else {
-          feedback = 'Step & bend front knee to 90°';
+          feedback = 'Step & bend front knee to ~90°';
         }
         break;
       }
 
       case 'deadlift': {
         measuredAngle = calculateAngle(shoulder, hip, knee);
-        if (measuredAngle <= thresholds.targetAngle) {
+        isInGoodForm = measuredAngle >= 70;
+        if (!isInGoodForm) {
+          feedback = 'Avoid rounding too low — brace core';
+        } else if (measuredAngle <= thresholds.targetAngle + 5) {
           feedback = '🔥 Strong hinge! Drive hips forward!';
         } else {
           feedback = 'Hinge hips back with flat spine';
@@ -482,17 +571,19 @@ export class RepTracker {
 
       case 'burpee': {
         measuredAngle = calculateAngle(hip, knee, ankle);
-        if (measuredAngle <= thresholds.targetAngle) {
-          feedback = '🔥 Kick back, then explode up!';
+        isInGoodForm = measuredAngle >= 45;
+        if (measuredAngle <= thresholds.targetAngle + 5) {
+          feedback = '🔥 Kick back, then jump up!';
         } else {
-          feedback = 'Drop into deep squat';
+          feedback = 'Drop into deep squat position';
         }
         break;
       }
 
       case 'crunch': {
         measuredAngle = calculateAngle(shoulder, hip, knee);
-        if (measuredAngle <= thresholds.targetAngle) {
+        isInGoodForm = measuredAngle >= 55 && measuredAngle <= 178;
+        if (measuredAngle <= thresholds.targetAngle + 5) {
           feedback = '💪 Squeeze upper abs!';
         } else {
           feedback = 'Curl shoulders toward knees';
@@ -501,10 +592,15 @@ export class RepTracker {
       }
 
       case 'mountain_climber': {
-        const lHip = calculateAngle(landmarks[11], landmarks[23], landmarks[25]);
-        const rHip = calculateAngle(landmarks[12], landmarks[24], landmarks[26]);
+        const lOk = this.areVisible([landmarks[11], landmarks[23], landmarks[25]]);
+        const rOk = this.areVisible([landmarks[12], landmarks[24], landmarks[26]]);
+        const lHip = lOk ? calculateAngle(landmarks[11], landmarks[23], landmarks[25]) : 180;
+        const rHip = rOk ? calculateAngle(landmarks[12], landmarks[24], landmarks[26]) : 180;
         measuredAngle = Math.min(lHip, rHip);
-        if (measuredAngle <= thresholds.targetAngle) {
+        isInGoodForm = (hip.y ?? 0.5) > (shoulder.y ?? 0.5) - 0.12;
+        if (!isInGoodForm) {
+          feedback = 'Keep hips low in high plank';
+        } else if (measuredAngle <= thresholds.targetAngle + 5) {
           feedback = '⚡ Fast knee drive! Switch legs!';
         } else {
           feedback = 'Drive knee toward chest';
@@ -514,7 +610,8 @@ export class RepTracker {
 
       case 'glute_bridge': {
         measuredAngle = calculateAngle(shoulder, hip, knee);
-        if (measuredAngle >= thresholds.targetAngle) {
+        isInGoodForm = measuredAngle <= 185;
+        if (measuredAngle >= thresholds.targetAngle - 4) {
           feedback = '🔥 Squeeze glutes at top!';
         } else {
           feedback = 'Lift hips toward ceiling';
@@ -524,52 +621,55 @@ export class RepTracker {
     }
 
     // Exponential smoothing to eliminate camera flutter
-    this.smoothedAngle = this.smoothedAngle * 0.65 + measuredAngle * 0.35;
+    this.smoothedAngle = this.smoothedAngle * 0.62 + measuredAngle * 0.38;
     const angle = Math.round(this.smoothedAngle);
 
-    // State machine for counting reps
     let progressPercent = 0;
     const startA = thresholds.startAngle;
     const targetA = thresholds.targetAngle;
+    const nowMs = Date.now();
 
     if (this.exercise === 'plank') {
       // Isometric hold: every 3 seconds of solid form counts as 1 interval/rep
       progressPercent = Math.min(100, Math.max(0, Math.round(((angle - 130) / 50) * 100)));
-      if (angle >= 155) {
-        const now = Date.now();
+      if (angle >= 152) {
         if (this.plankHoldStartMs === 0) {
-          this.plankHoldStartMs = now;
-        } else if (now - this.plankHoldStartMs >= 3000) {
+          this.plankHoldStartMs = nowMs;
+        } else if (nowMs - this.plankHoldStartMs >= 3000) {
           this.repCount++;
-          this.plankHoldStartMs = now;
+          this.plankHoldStartMs = nowMs;
           feedback = `🔥 ${this.repCount * 3}s Plank Hold!`;
         }
       } else {
         this.plankHoldStartMs = 0;
       }
     } else if (!this.isLowToHighExercise(this.exercise)) {
-      // Start is high angle (e.g. 160°), target is low angle (e.g. 90°)
       const totalRange = Math.max(10, startA - targetA);
       progressPercent = Math.min(100, Math.max(0, Math.round(((startA - angle) / totalRange) * 100)));
 
       if (this.state === 'up' && angle <= targetA + 5) {
         this.state = 'down';
       } else if (this.state === 'down' && angle >= startA - 12) {
-        this.state = 'up';
-        this.repCount++;
-        feedback = `🎉 Rep ${this.repCount} Complete!`;
+        if (nowMs - this.lastRepAtMs >= 380) {
+          this.state = 'up';
+          this.repCount++;
+          this.lastRepAtMs = nowMs;
+          feedback = `🎉 Rep ${this.repCount} Complete!`;
+        }
       }
     } else {
-      // Low-to-high (jumping_jacks, shoulder_press, glute_bridge)
       const totalRange = Math.max(10, targetA - startA);
       progressPercent = Math.min(100, Math.max(0, Math.round(((angle - startA) / totalRange) * 100)));
 
-      if (this.state === 'down' && angle >= targetA - 5) {
+      if (this.state === 'down' && angle >= targetA - 5 && lockoutPoseValid) {
         this.state = 'up';
       } else if (this.state === 'up' && angle <= startA + 15) {
-        this.state = 'down';
-        this.repCount++;
-        feedback = `🎉 Rep ${this.repCount} Complete!`;
+        if (nowMs - this.lastRepAtMs >= 380) {
+          this.state = 'down';
+          this.repCount++;
+          this.lastRepAtMs = nowMs;
+          feedback = `🎉 Rep ${this.repCount} Complete!`;
+        }
       }
     }
 
