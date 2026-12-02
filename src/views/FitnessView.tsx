@@ -345,21 +345,20 @@ export const FitnessView: React.FC<FitnessViewProps> = ({ onNavigate, initialExe
             // If a rep was just completed!
             if (analysis.reps > prevReps) {
               lastTrackedRepsRef.current = analysis.reps;
-              fitnessAudioCoach.playRepDing();
-              if (voiceCoachEnabledRef.current) {
-                fitnessAudioCoach.speakMotivation(`Rep ${analysis.reps}!`);
-              }
-
-              // Check if target reached
               const goal = targetRepsRef.current;
+
+              // Check if target reached (Set Finish -> Shabaash Beta!)
               if (analysis.reps >= goal) {
                 fitnessAudioCoach.playCelebrationFanfare();
-                if (voiceCoachEnabledRef.current) {
-                  fitnessAudioCoach.speakMotivation(`Outstanding! Target of ${goal} reps achieved!`);
-                }
                 confetti({ particleCount: 80, spread: 80, origin: { y: 0.6 } });
                 stopSession(true);
                 return;
+              }
+
+              // Rizz sound on each rep!
+              fitnessAudioCoach.playRepDing();
+              if (voiceCoachEnabledRef.current && analysis.reps % 5 === 0) {
+                fitnessAudioCoach.speakMotivation(`Rep ${analysis.reps}! Keep pushing!`);
               }
             }
           }

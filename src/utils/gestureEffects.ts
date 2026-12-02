@@ -36,16 +36,25 @@ export const GESTURE_EFFECT_CATALOG: GestureEffectMeta[] = [
   { key: 'call_me', label: 'Call Me (🤙)', emoji: '🤙', fxName: 'Neon Waves & Synth Trill', color: '#8b5cf6', bannerText: '📞 Neon Call Signal!' },
   { key: 'pointing_up', label: 'Pointing Up (☝️)', emoji: '☝️', fxName: 'Starlight Beam & Cosmic Shimmer', color: '#60a5fa', bannerText: '✨ Starlight Laser Burst!' },
   { key: 'pinch', label: 'Pinch (🤏)', emoji: '🤏', fxName: 'Magic Snap & Pop Pluck', color: '#e879f9', bannerText: '💫 Magic Pinch Spark!' },
-  { key: 'three', label: 'Three / Four (3️⃣/4️⃣)', emoji: '3️⃣', fxName: 'Kalimba Orbs', color: '#34d399', bannerText: '🎶 Geometric Kalimba Burst' }
+  { key: 'three', label: 'Three / Four (3️⃣/4️⃣)', emoji: '3️⃣', fxName: 'Kalimba Orbs', color: '#34d399', bannerText: '🎶 Geometric Kalimba Burst' },
+  { key: 'middle_finger', label: 'Middle Finger (🖕)', emoji: '🖕', fxName: 'Censored Abusive Symbols', color: '#ef4444', bannerText: '🤬 #@!$% Defiance Burst!' }
 ];
 
 class GestureEffectsEngine {
   private audioCtx: AudioContext | null = null;
+  private romanceAudio: HTMLAudioElement | null = null;
   private particles: GestureParticle[] = [];
   private activeBanner: { text: string; color: string; expiresAt: number } | null = null;
   private screenGlow: { color: string; alpha: number } = { color: '#ec4899', alpha: 0 };
   private lastPlayedKey: string = '';
   private lastPlayedAt: number = 0;
+
+  constructor() {
+    if (typeof window !== 'undefined' && typeof Audio !== 'undefined') {
+      this.romanceAudio = new Audio('/audio/romance-heart.mp3');
+      this.romanceAudio.preload = 'auto';
+    }
+  }
 
   private ensureAudio(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -64,6 +73,10 @@ class GestureEffectsEngine {
     this.activeBanner = null;
     this.screenGlow.alpha = 0;
     this.lastPlayedKey = '';
+    if (this.romanceAudio) {
+      this.romanceAudio.pause();
+      this.romanceAudio.currentTime = 0;
+    }
   }
 
   public getActiveBanner() {
@@ -97,14 +110,14 @@ class GestureEffectsEngine {
     this.lastPlayedAt = now;
 
     const meta = GESTURE_EFFECT_CATALOG.find((m) => m.key === normalizedKey);
-    if (meta) {
-      this.activeBanner = { text: meta.bannerText, color: meta.color, expiresAt: now + 1800 };
-    } else if (normalizedKey === 'middle_finger') {
+    if (normalizedKey === 'middle_finger') {
       this.activeBanner = {
-        text: familyFriendlyMode ? '🛡️ Rude Sign Censored!' : '⚠️ Defiance Signal!',
+        text: familyFriendlyMode ? '🛡️ Rude Sign Censored (#@!$%)' : '🤬 #@!$% 🖕 Fu#k You!',
         color: '#ef4444',
-        expiresAt: now + 1500
+        expiresAt: now + 1800
       };
+    } else if (meta) {
+      this.activeBanner = { text: meta.bannerText, color: meta.color, expiresAt: now + 1800 };
     }
 
     this.spawnParticles(normalizedKey, anchorX, anchorY);
@@ -312,6 +325,34 @@ class GestureEffectsEngine {
         break;
       }
 
+      case 'middle_finger': {
+        this.screenGlow = { color: '#ef4444', alpha: 0.38 };
+        const abusiveSymbols = ['🤬', '🖕', '#@!$%', '💢', '$#!%', '💀', '🔥', '⚠️', '&%@!'];
+        this.particles.push({
+          x: cx, y: cy, vx: 0, vy: 0, size: 20, alpha: 1, decay: 0.03,
+          color: '#ef4444', kind: 'ring', rotation: 0, vRot: 0
+        });
+        for (let i = 0; i < 28; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 2.4 + Math.random() * 4.8;
+          this.particles.push({
+            x: cx + (Math.random() - 0.5) * 40,
+            y: cy + (Math.random() - 0.5) * 40,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 1.4,
+            size: 15 + Math.random() * 12,
+            alpha: 1,
+            decay: 0.013 + Math.random() * 0.008,
+            color: i % 2 === 0 ? '#ef4444' : '#f97316',
+            symbol: abusiveSymbols[i % abusiveSymbols.length],
+            kind: 'symbol',
+            rotation: (Math.random() - 0.5) * 0.35,
+            vRot: (Math.random() - 0.5) * 0.04
+          });
+        }
+        break;
+      }
+
       case 'ok_sign':
       case 'call_me':
       case 'pointing_up':
@@ -438,10 +479,22 @@ class GestureEffectsEngine {
         ctx.translate(p.x, p.y);
         if (isMirrored) ctx.scale(-1, 1);
         ctx.rotate(p.rotation);
-        ctx.font = `${Math.round(p.size)}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(p.symbol, 0, 0);
+        const isTextCensor = /^[#@!$%&*?!]+$/.test(p.symbol);
+        if (isTextCensor) {
+          ctx.font = `900 ${Math.round(p.size)}px "Manrope", monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
+          ctx.strokeText(p.symbol, 0, 0);
+          ctx.fillStyle = p.color;
+          ctx.fillText(p.symbol, 0, 0);
+        } else {
+          ctx.font = `${Math.round(p.size)}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(p.symbol, 0, 0);
+        }
       }
 
       ctx.restore();
@@ -480,7 +533,21 @@ class GestureEffectsEngine {
     const now = ctx.currentTime;
 
     switch (key) {
-      case 'heart':
+      case 'heart': {
+        if (this.romanceAudio) {
+          if (this.romanceAudio.paused || this.romanceAudio.ended) {
+            this.romanceAudio.currentTime = 0;
+            this.romanceAudio.play().catch(() => {});
+          }
+          break;
+        }
+        const notes = [349.23, 440.0, 523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((f, i) => {
+          this.playNote(ctx, f, now + i * 0.09, 0.85, 'sine', 0.16);
+        });
+        break;
+      }
+
       case 'i_love_you': {
         // Romantic dreamy Fmaj9 harp arpeggio + warm sine pad
         const notes = [349.23, 440.0, 523.25, 659.25, 783.99, 1046.5];

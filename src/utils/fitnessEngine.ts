@@ -588,7 +588,15 @@ class FitnessAudioCoach {
   private lastSpokenTime: number = 0;
 
   constructor() {
-    // Lazily initialized on first user interaction
+    if (typeof window !== 'undefined' && typeof Audio !== 'undefined') {
+      const repAudio = new Audio('/audio/rizz-rep.mp3');
+      repAudio.preload = 'auto';
+      this.customAudioMap.set('rep', repAudio);
+
+      const completeAudio = new Audio('/audio/shabaash-beta.mp3');
+      completeAudio.preload = 'auto';
+      this.customAudioMap.set('complete', completeAudio);
+    }
   }
 
   private getAudioContext(): AudioContext | null {

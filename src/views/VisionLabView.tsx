@@ -1427,11 +1427,19 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
                   <h3 className={`text-2xl font-black ${
                     currentGesture?.isRude && !familyFriendlyMode ? 'text-red-400' : 'text-white'
                   }`}>
-                    {familyFriendlyMode && currentGesture?.isRude ? 'Rude Sign 🚫' : (currentGesture?.gesture || 'No Gesture')}
+                    {familyFriendlyMode && currentGesture?.isRude ? 'Rude Sign 🚫 #@!$%' : (currentGesture?.gesture || 'No Gesture')}
                   </h3>
                   <p className="text-xs text-slate-400">
                     Confidence: <strong className="text-white">{Math.round((currentGesture?.confidence || 0) * 100)}%</strong>
                   </p>
+                  {currentGesture?.isRude && (
+                    <div className="mt-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-red-500/20 border border-red-500/40 text-[11px] font-mono font-bold text-red-300">
+                      <span>🤬</span>
+                      <span>#@!$%</span>
+                      <span>💢</span>
+                      <span>💀</span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

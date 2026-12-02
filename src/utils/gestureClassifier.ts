@@ -240,7 +240,7 @@ export class GestureClassifier {
         }
 
         // Two-hand heart: thumbs close at bottom, curved index/middle fingertips close at top
-        if (thumbTipDist < 0.75 * palm && Math.min(tip8Dist, tip12Dist) < 0.85 * palm && wristDist > 0.35 * palm) {
+        if (thumbTipDist < 0.92 * palm && Math.min(tip8Dist, tip12Dist) < 1.02 * palm && wristDist > 0.30 * palm) {
           this.smoothGesture(handIndex, 'heart');
           return {
             gesture: 'Heart (Love You)',
@@ -346,7 +346,7 @@ export class GestureClassifier {
     switch (smoothedKey) {
       case 'middle_finger':
         isRude = true;
-        gesture = this.familyFriendlyMode ? 'Rude Sign' : 'Fu#k You';
+        gesture = this.familyFriendlyMode ? 'Rude Sign (#@!$%)' : 'Fu#k You 🤬 #@!$%';
         emoji = '🖕';
         break;
       case 'thumbs_up':

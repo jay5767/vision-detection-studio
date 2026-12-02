@@ -52,6 +52,8 @@ export const DHOL_PATTERNS: Record<DholPatternType, { name: string; steps: Rhyth
 export class DholBeatEngine {
   private audioCtx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
 
   public bpm: number = 105; // 60 - 160
   public isPlaying: boolean = false;
@@ -73,13 +75,32 @@ export class DholBeatEngine {
   public maxStreak: number = 0;
   private lastScheduledBeatTime: number = 0;
 
+  private getNoiseBuffer(): AudioBuffer | null {
+    if (!this.audioCtx) return null;
+    if (this.noiseBuffer) return this.noiseBuffer;
+    const len = Math.max(1, Math.floor(this.audioCtx.sampleRate * 0.15));
+    const buf = this.audioCtx.createBuffer(1, len, this.audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    this.noiseBuffer = buf;
+    return buf;
+  }
+
   public init() {
     if (!this.audioCtx) {
       const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
       if (AudioContextClass) {
         this.audioCtx = new AudioContextClass();
+        this.compressor = this.audioCtx.createDynamicsCompressor();
+        this.compressor.threshold.setValueAtTime(-12, this.audioCtx.currentTime);
+        this.compressor.ratio.setValueAtTime(4, this.audioCtx.currentTime);
+
         this.masterGain = this.audioCtx.createGain();
-        this.masterGain.gain.setValueAtTime(0.85, this.audioCtx.currentTime);
+        this.masterGain.gain.setValueAtTime(0.88, this.audioCtx.currentTime);
+
+        this.compressor.connect(this.masterGain);
         this.masterGain.connect(this.audioCtx.destination);
       }
     }
@@ -100,79 +121,123 @@ export class DholBeatEngine {
     };
   }
 
-  // 1. Synthesize Dagga (Deep Resonant Bass Drum)
-  // Sine wave dropping from 150 Hz to 55 Hz over 180ms
-  public playDagga(time: number, accent: boolean = false) {
-    if (!this.audioCtx || !this.masterGain) return;
-
-    const osc = this.audioCtx.createOscillator();
-    const gain = this.audioCtx.createGain();
-
-    osc.type = 'sine';
-    const startFreq = accent ? 165 : 150;
-    const endFreq = 52;
-    const duration = 0.20;
-
-    osc.frequency.setValueAtTime(startFreq, time);
-    osc.frequency.exponentialRampToValueAtTime(endFreq, time + 0.18);
-
-    const peakVolume = accent ? 0.95 : 0.78;
-    gain.gain.setValueAtTime(peakVolume, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
-
-    osc.connect(gain);
-    gain.connect(this.masterGain);
-
-    osc.start(time);
-    osc.stop(time + duration);
+  public strikeDagga(accent: boolean = true) {
+    this.init();
+    if (!this.audioCtx) return;
+    this.playDagga(this.audioCtx.currentTime, accent);
   }
 
-  // 2. Synthesize Tilli (Sharp Treble Stick Strike)
-  // Bandpass-filtered white noise burst (1200 Hz) + short 400 Hz triangle transient
-  public playTilli(time: number, accent: boolean = false) {
-    if (!this.audioCtx || !this.masterGain) return;
+  public strikeTilli(accent: boolean = true) {
+    this.init();
+    if (!this.audioCtx) return;
+    this.playTilli(this.audioCtx.currentTime, accent);
+  }
 
-    // A. Noise burst
-    const bufferSize = Math.max(1, Math.floor(this.audioCtx.sampleRate * 0.055));
-    const buffer = this.audioCtx.createBuffer(1, bufferSize, this.audioCtx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = Math.random() * 2 - 1;
+  // 1. Acoustic Dagga (Goat-skin Bass Head: warm sub sweep + membrane body overtone + palm slap)
+  public playDagga(time: number, accent: boolean = false) {
+    if (!this.audioCtx || !this.compressor) return;
+
+    // A. Deep fundamental skin pitch bend (175 Hz -> 62 Hz)
+    const osc = this.audioCtx.createOscillator();
+    const gain = this.audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(accent ? 182 : 162, time);
+    osc.frequency.exponentialRampToValueAtTime(78, time + 0.06);
+    osc.frequency.exponentialRampToValueAtTime(56, time + 0.24);
+
+    const peakVolume = accent ? 0.92 : 0.72;
+    gain.gain.setValueAtTime(0.001, time);
+    gain.gain.linearRampToValueAtTime(peakVolume, time + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.26);
+
+    osc.connect(gain);
+    gain.connect(this.compressor);
+    osc.start(time);
+    osc.stop(time + 0.27);
+
+    // B. Wooden barrel / skin 2nd mode resonance (~195 Hz -> 115 Hz)
+    const bodyOsc = this.audioCtx.createOscillator();
+    const bodyGain = this.audioCtx.createGain();
+    bodyOsc.type = 'triangle';
+    bodyOsc.frequency.setValueAtTime(accent ? 210 : 190, time);
+    bodyOsc.frequency.exponentialRampToValueAtTime(112, time + 0.12);
+    bodyGain.gain.setValueAtTime(accent ? 0.34 : 0.22, time);
+    bodyGain.gain.exponentialRampToValueAtTime(0.001, time + 0.14);
+    bodyOsc.connect(bodyGain);
+    bodyGain.connect(this.compressor);
+    bodyOsc.start(time);
+    bodyOsc.stop(time + 0.15);
+
+    // C. Soft palm skin slap transient
+    const noiseBuf = this.getNoiseBuffer();
+    if (noiseBuf) {
+      const slap = this.audioCtx.createBufferSource();
+      slap.buffer = noiseBuf;
+      const lp = this.audioCtx.createBiquadFilter();
+      lp.type = 'bandpass';
+      lp.frequency.setValueAtTime(420, time);
+      lp.Q.setValueAtTime(1.6, time);
+      const slapGain = this.audioCtx.createGain();
+      slapGain.gain.setValueAtTime(accent ? 0.38 : 0.24, time);
+      slapGain.gain.exponentialRampToValueAtTime(0.001, time + 0.035);
+      slap.connect(lp);
+      lp.connect(slapGain);
+      slapGain.connect(this.compressor);
+      slap.start(time);
+      slap.stop(time + 0.04);
+    }
+  }
+
+  // 2. Acoustic Tilli (Tight Treble Head + Cane Stick Strike)
+  public playTilli(time: number, accent: boolean = false) {
+    if (!this.audioCtx || !this.compressor) return;
+
+    // A. Crisp cane stick transient noise
+    const noiseBuf = this.getNoiseBuffer();
+    if (noiseBuf) {
+      const noise = this.audioCtx.createBufferSource();
+      noise.buffer = noiseBuf;
+
+      const filter = this.audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1850, time);
+      filter.Q.setValueAtTime(2.8, time);
+
+      const noiseGain = this.audioCtx.createGain();
+      noiseGain.gain.setValueAtTime(accent ? 0.62 : 0.42, time);
+      noiseGain.gain.exponentialRampToValueAtTime(0.001, time + 0.052);
+
+      noise.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(this.compressor);
+      noise.start(time);
+      noise.stop(time + 0.06);
     }
 
-    const noise = this.audioCtx.createBufferSource();
-    noise.buffer = buffer;
+    // B. Tight treble membrane ring (dual drum-head overtones: 485 Hz + 860 Hz)
+    const mode1 = this.audioCtx.createOscillator();
+    const mode1Gain = this.audioCtx.createGain();
+    mode1.type = 'triangle';
+    mode1.frequency.setValueAtTime(510, time);
+    mode1.frequency.exponentialRampToValueAtTime(365, time + 0.055);
+    mode1Gain.gain.setValueAtTime(accent ? 0.42 : 0.28, time);
+    mode1Gain.gain.exponentialRampToValueAtTime(0.001, time + 0.075);
+    mode1.connect(mode1Gain);
+    mode1Gain.connect(this.compressor);
+    mode1.start(time);
+    mode1.stop(time + 0.08);
 
-    const filter = this.audioCtx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(1200, time);
-    filter.Q.setValueAtTime(3.8, time);
-
-    const noiseGain = this.audioCtx.createGain();
-    const noiseVol = accent ? 0.65 : 0.45;
-    noiseGain.gain.setValueAtTime(noiseVol, time);
-    noiseGain.gain.exponentialRampToValueAtTime(0.001, time + 0.06);
-
-    noise.connect(filter);
-    filter.connect(noiseGain);
-    noiseGain.connect(this.masterGain);
-    noise.start(time);
-
-    // B. Triangle punch transient (400 Hz)
-    const tri = this.audioCtx.createOscillator();
-    const triGain = this.audioCtx.createGain();
-
-    tri.type = 'triangle';
-    tri.frequency.setValueAtTime(400, time);
-    tri.frequency.exponentialRampToValueAtTime(180, time + 0.04);
-
-    triGain.gain.setValueAtTime(accent ? 0.38 : 0.25, time);
-    triGain.gain.exponentialRampToValueAtTime(0.001, time + 0.045);
-
-    tri.connect(triGain);
-    triGain.connect(this.masterGain);
-    tri.start(time);
-    tri.stop(time + 0.05);
+    const mode2 = this.audioCtx.createOscillator();
+    const mode2Gain = this.audioCtx.createGain();
+    mode2.type = 'sine';
+    mode2.frequency.setValueAtTime(890, time);
+    mode2.frequency.exponentialRampToValueAtTime(720, time + 0.04);
+    mode2Gain.gain.setValueAtTime(accent ? 0.22 : 0.14, time);
+    mode2Gain.gain.exponentialRampToValueAtTime(0.001, time + 0.05);
+    mode2.connect(mode2Gain);
+    mode2Gain.connect(this.compressor);
+    mode2.start(time);
+    mode2.stop(time + 0.055);
   }
 
   // Lookahead Scheduler

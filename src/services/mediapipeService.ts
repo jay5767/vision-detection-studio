@@ -210,8 +210,8 @@ class MediaPipeService {
     return this.secondaryDetector;
   }
 
-  // Dedicated HandLandmarker for Air Chords / Music
-  public async createHandLandmarkerForVideo(delegate: 'GPU' | 'CPU' = 'GPU'): Promise<any> {
+  // Dedicated HandLandmarker for Air Chords / Music (supports 2-hand playing)
+  public async createHandLandmarkerForVideo(delegate: 'GPU' | 'CPU' = 'GPU', numHands: number = 2): Promise<any> {
     const vision = await this.getResolver();
     const taskDef = VISION_TASKS.find((t) => t.id === 'hand_landmarker')!;
     const modelAssetPath = await this.getModelPath(taskDef);
@@ -220,8 +220,10 @@ class MediaPipeService {
       return await HandLandmarker.createFromOptions(vision, {
         baseOptions: { modelAssetPath, delegate: chosenDelegate },
         runningMode: 'VIDEO',
-        numHands: 1,
-        minHandDetectionConfidence: 0.45
+        numHands,
+        minHandDetectionConfidence: 0.5,
+        minHandPresenceConfidence: 0.5,
+        minTrackingConfidence: 0.5
       });
     });
   }

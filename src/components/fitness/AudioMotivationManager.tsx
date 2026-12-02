@@ -103,7 +103,7 @@ export const AudioMotivationManager: React.FC<AudioMotivationManagerProps> = ({
             <div>
               <div className="text-xs font-bold text-white">Rep Completion Chime</div>
               <div className="text-[10px] text-slate-400 truncate max-w-[170px] sm:max-w-[220px]">
-                {customRepFile || 'Default: High Energy Synth Bell (Upload custom MP3)'}
+                {customRepFile || 'Default: Rizz Chime (rizz-rep.mp3)'}
               </div>
             </div>
           </div>
@@ -175,7 +175,7 @@ export const AudioMotivationManager: React.FC<AudioMotivationManagerProps> = ({
             <div>
               <div className="text-xs font-bold text-white">Workout Goal Fanfare</div>
               <div className="text-[10px] text-slate-400 truncate max-w-[170px] sm:max-w-[220px]">
-                {customCelebrationFile || 'Default: Victory Chord Fanfare + Confetti'}
+                {customCelebrationFile || 'Default: Shabaash Beta (shabaash-beta.mp3)'}
               </div>
             </div>
           </div>

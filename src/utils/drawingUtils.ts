@@ -626,19 +626,23 @@ export function drawYogaPoseResults(
 
   // Draw joint angle badges if available
   if (evaluation && evaluation.checks) {
+    const leftVis = ((landmarks[11]?.visibility ?? 1) + (landmarks[23]?.visibility ?? 1) + (landmarks[25]?.visibility ?? 1)) / 3;
+    const rightVis = ((landmarks[12]?.visibility ?? 1) + (landmarks[24]?.visibility ?? 1) + (landmarks[26]?.visibility ?? 1)) / 3;
+    const sideOffset = leftVis >= rightVis ? 0 : 1; // 0 = left, 1 = right
+
     evaluation.checks.forEach((check: any, cIdx: number) => {
-      // Find approximate joint landmark to pin label
-      let targetIdx = 13; // default left elbow
-      if (check.joint.toLowerCase().includes('shoulder')) targetIdx = 11;
-      else if (check.joint.toLowerCase().includes('elbow')) targetIdx = 13;
-      else if (check.joint.toLowerCase().includes('hip') || check.joint.toLowerCase().includes('spine')) targetIdx = 23;
-      else if (check.joint.toLowerCase().includes('knee')) targetIdx = 25;
+      const name = check.joint.toLowerCase();
+      let targetIdx = 11 + sideOffset;
+      if (name.includes('shoulder') || name.includes('arm')) targetIdx = 11 + sideOffset;
+      else if (name.includes('elbow')) targetIdx = 13 + sideOffset;
+      else if (name.includes('hip') || name.includes('spine') || name.includes('torso') || name.includes('chest') || name.includes('body')) targetIdx = 23 + sideOffset;
+      else if (name.includes('knee') || name.includes('leg')) targetIdx = 25 + sideOffset;
 
       const pt = landmarks[targetIdx];
       if (pt && (pt.visibility ?? 1) > 0.4) {
         const jx = pt.x * width;
-        const jy = pt.y * height - 12 - (cIdx % 2) * 16;
-        const tagText = `${check.joint}: ${Math.round(check.measured)}° (${check.score}%)`;
+        const jy = pt.y * height - 12 - (cIdx % 3) * 18;
+        const tagText = `${check.joint}: ${Math.round(check.measured)}°`;
 
         drawReadableBadge(
           ctx,
