@@ -23,9 +23,9 @@ export interface GestureEffectMeta {
 }
 
 export const GESTURE_EFFECT_CATALOG: GestureEffectMeta[] = [
-  { key: 'heart', label: 'Heart (Two Hands)', emoji: '🫶', fxName: 'Romantic Hearts & Harp', color: '#ec4899', bannerText: '💖 Romantic Heart Aura!' },
-  { key: 'i_love_you', label: 'I Love You (🤟)', emoji: '🤟', fxName: 'Love Sparks & Arpeggio', color: '#f43f5e', bannerText: '💘 Love Sparks Activated!' },
-  { key: 'thumbs_up', label: 'Thumbs Up (👍)', emoji: '👍', fxName: 'Golden Stars & Victory Fanfare', color: '#f59e0b', bannerText: '🏆 Awesome! Victory Burst!' },
+  { key: 'heart', label: 'Heart (Two Hands)', emoji: '🫶', fxName: 'Romantic Hearts & Love Track', color: '#ec4899', bannerText: '💖 Romantic Heart Aura!' },
+  { key: 'i_love_you', label: 'I Love You (🤟)', emoji: '🤟', fxName: 'Love Sparks & Love Groove', color: '#f43f5e', bannerText: '💘 Love Sparks Activated!' },
+  { key: 'thumbs_up', label: 'Thumbs Up (👍)', emoji: '👍', fxName: 'Golden Stars & Thumbs Up Baby', color: '#f59e0b', bannerText: '🏆 Thumbs Up, Baby!' },
   { key: 'thumbs_down', label: 'Thumbs Down (👎)', emoji: '👎', fxName: 'Crimson Drop & Wah Synth', color: '#ef4444', bannerText: '👎 Thumbs Down Drop' },
   { key: 'peace', label: 'Peace / Victory (✌️)', emoji: '✌️', fxName: 'Rainbow Prism & Wind Chime', color: '#38bdf8', bannerText: '🌈 Peace & Harmony Chime' },
   { key: 'rock_on', label: 'Rock On (🤘)', emoji: '🤘', fxName: 'Electric Lightning & Power Riff', color: '#a855f7', bannerText: '⚡ Rock On Power Chord!' },
@@ -53,6 +53,7 @@ export const GESTURE_EFFECT_CATALOG: GestureEffectMeta[] = [
 class GestureEffectsEngine {
   private audioCtx: AudioContext | null = null;
   private romanceAudio: HTMLAudioElement | null = null;
+  private thumbsUpAudio: HTMLAudioElement | null = null;
   private particles: GestureParticle[] = [];
   private activeBanner: { text: string; color: string; expiresAt: number } | null = null;
   private screenGlow: { color: string; alpha: number } = { color: '#ec4899', alpha: 0 };
@@ -61,8 +62,11 @@ class GestureEffectsEngine {
 
   constructor() {
     if (typeof window !== 'undefined' && typeof Audio !== 'undefined') {
-      this.romanceAudio = new Audio('/audio/romance-heart.mp3');
+      this.romanceAudio = new Audio('/audio/gestures/love-groove.mp3');
       this.romanceAudio.preload = 'auto';
+
+      this.thumbsUpAudio = new Audio('/audio/gestures/thumbs-up-baby.mp3');
+      this.thumbsUpAudio.preload = 'auto';
     }
   }
 
@@ -86,6 +90,10 @@ class GestureEffectsEngine {
     if (this.romanceAudio) {
       this.romanceAudio.pause();
       this.romanceAudio.currentTime = 0;
+    }
+    if (this.thumbsUpAudio) {
+      this.thumbsUpAudio.pause();
+      this.thumbsUpAudio.currentTime = 0;
     }
   }
 
@@ -653,7 +661,12 @@ class GestureEffectsEngine {
     const now = ctx.currentTime;
 
     switch (key) {
-      case 'heart': {
+      case 'heart':
+      case 'i_love_you': {
+        if (this.thumbsUpAudio) {
+          this.thumbsUpAudio.pause();
+          this.thumbsUpAudio.currentTime = 0;
+        }
         if (this.romanceAudio) {
           if (this.romanceAudio.paused || this.romanceAudio.ended) {
             this.romanceAudio.currentTime = 0;
@@ -668,18 +681,16 @@ class GestureEffectsEngine {
         break;
       }
 
-      case 'i_love_you': {
-        // Romantic dreamy Fmaj9 harp arpeggio + warm sine pad
-        const notes = [349.23, 440.0, 523.25, 659.25, 783.99, 1046.5];
-        notes.forEach((f, i) => {
-          this.playNote(ctx, f, now + i * 0.09, 0.85, 'sine', 0.16);
-          this.playNote(ctx, f * 0.5, now + i * 0.09, 0.9, 'triangle', 0.06);
-        });
-        break;
-      }
-
       case 'thumbs_up': {
-        // Uplifting bright victory fanfare C5-E5-G5-C6
+        if (this.romanceAudio) {
+          this.romanceAudio.pause();
+          this.romanceAudio.currentTime = 0;
+        }
+        if (this.thumbsUpAudio) {
+          this.thumbsUpAudio.currentTime = 0;
+          this.thumbsUpAudio.play().catch(() => {});
+          break;
+        }
         [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
           this.playNote(ctx, f, now + i * 0.08, 0.42, 'triangle', 0.2);
         });
