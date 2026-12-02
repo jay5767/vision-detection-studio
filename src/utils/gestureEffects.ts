@@ -130,80 +130,81 @@ class GestureEffectsEngine {
   }
 
   private spawnParticles(key: string, cx: number, cy: number) {
-    // Cap total particles so canvas stays silky 60fps
-    if (this.particles.length > 140) {
-      this.particles = this.particles.slice(-90);
+    // Keep Love/Heart rich as requested; cap all others strictly so Canvas stays 60fps with zero lag
+    if (key === 'heart' || key === 'i_love_you') {
+      if (this.particles.length > 75) {
+        this.particles = this.particles.slice(-45);
+      }
+      this.screenGlow = { color: '#ec4899', alpha: 0.35 };
+      const symbols = ['❤️', '💖', '💕', '💘', '✨'];
+      for (let i = 0; i < 20; i++) {
+        const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.9;
+        const speed = 1.6 + Math.random() * 3.8;
+        this.particles.push({
+          x: cx + (Math.random() - 0.5) * 70,
+          y: cy + (Math.random() - 0.5) * 40,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 1.5,
+          size: 16 + Math.random() * 14,
+          alpha: 1,
+          decay: 0.014 + Math.random() * 0.008,
+          color: i % 2 === 0 ? '#f43f5e' : '#ec4899',
+          symbol: symbols[i % symbols.length],
+          kind: i % 2 === 0 ? 'heart' : 'symbol',
+          rotation: (Math.random() - 0.5) * 0.5,
+          vRot: (Math.random() - 0.5) * 0.03
+        });
+      }
+      this.particles.push({
+        x: cx, y: cy, vx: 0, vy: 0, size: 18, alpha: 0.9, decay: 0.025,
+        color: '#f472b6', kind: 'ring', rotation: 0, vRot: 0
+      });
+      return;
+    }
+
+    // Lightweight cap for all non-heart gestures (minimal burst + trail focus)
+    if (this.particles.length > 32) {
+      this.particles = this.particles.slice(-16);
     }
 
     switch (key) {
-      case 'heart':
-      case 'i_love_you': {
-        this.screenGlow = { color: '#ec4899', alpha: 0.35 };
-        const symbols = ['❤️', '💖', '💕', '💘', '✨'];
-        for (let i = 0; i < 26; i++) {
-          const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.9;
-          const speed = 1.6 + Math.random() * 3.8;
-          this.particles.push({
-            x: cx + (Math.random() - 0.5) * 70,
-            y: cy + (Math.random() - 0.5) * 40,
-            vx: Math.cos(angle) * speed,
-            vy: Math.sin(angle) * speed - 1.5,
-            size: 16 + Math.random() * 18,
-            alpha: 1,
-            decay: 0.011 + Math.random() * 0.008,
-            color: i % 2 === 0 ? '#f43f5e' : '#ec4899',
-            symbol: symbols[i % symbols.length],
-            kind: i % 3 === 0 ? 'heart' : 'symbol',
-            rotation: (Math.random() - 0.5) * 0.5,
-            vRot: (Math.random() - 0.5) * 0.03
-          });
-        }
-        this.particles.push({
-          x: cx, y: cy, vx: 0, vy: 0, size: 18, alpha: 0.9, decay: 0.025,
-          color: '#f472b6', kind: 'ring', rotation: 0, vRot: 0
-        });
-        break;
-      }
-
       case 'thumbs_up': {
-        this.screenGlow = { color: '#f59e0b', alpha: 0.28 };
-        const symbols = ['👍', '⭐', '🏆', '✨', '🚀'];
-        for (let i = 0; i < 28; i++) {
-          const angle = Math.random() * Math.PI * 2;
-          const speed = 2.5 + Math.random() * 5.2;
-          this.particles.push({
-            x: cx,
-            y: cy,
-            vx: Math.cos(angle) * speed,
-            vy: Math.sin(angle) * speed - 2.0,
-            size: 12 + Math.random() * 14,
-            alpha: 1,
-            decay: 0.015 + Math.random() * 0.008,
-            color: i % 2 === 0 ? '#fbbf24' : '#34d399',
-            symbol: i % 2 === 0 ? symbols[i % symbols.length] : undefined,
-            kind: i % 2 === 0 ? 'symbol' : 'star',
-            rotation: Math.random() * Math.PI,
-            vRot: (Math.random() - 0.5) * 0.1
-          });
-        }
+        this.screenGlow = { color: '#f59e0b', alpha: 0.22 };
         this.particles.push({
-          x: cx, y: cy, vx: 0, vy: 0, size: 16, alpha: 0.95, decay: 0.03,
+          x: cx, y: cy, vx: 0, vy: 0, size: 16, alpha: 0.9, decay: 0.035,
           color: '#fbbf24', kind: 'ring', rotation: 0, vRot: 0
         });
+        for (let i = 0; i < 6; i++) {
+          const angle = (i / 6) * Math.PI * 2;
+          const speed = 2.5 + Math.random() * 2.8;
+          this.particles.push({
+            x: cx, y: cy,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 1.4,
+            size: 13,
+            alpha: 1,
+            decay: 0.028,
+            color: i % 2 === 0 ? '#fbbf24' : '#34d399',
+            symbol: i < 2 ? '👍' : undefined,
+            kind: i < 2 ? 'symbol' : 'star',
+            rotation: 0,
+            vRot: 0.08
+          });
+        }
         break;
       }
 
       case 'thumbs_down': {
-        this.screenGlow = { color: '#ef4444', alpha: 0.25 };
-        for (let i = 0; i < 16; i++) {
+        this.screenGlow = { color: '#ef4444', alpha: 0.2 };
+        for (let i = 0; i < 5; i++) {
           this.particles.push({
-            x: cx + (Math.random() - 0.5) * 80,
+            x: cx + (Math.random() - 0.5) * 60,
             y: cy,
-            vx: (Math.random() - 0.5) * 2.5,
-            vy: 2 + Math.random() * 3.5,
-            size: 16 + Math.random() * 10,
+            vx: (Math.random() - 0.5) * 2,
+            vy: 2 + Math.random() * 2.4,
+            size: 15,
             alpha: 1,
-            decay: 0.018,
+            decay: 0.028,
             color: '#ef4444',
             symbol: i % 2 === 0 ? '👎' : '❌',
             kind: 'symbol',
@@ -215,23 +216,25 @@ class GestureEffectsEngine {
       }
 
       case 'peace': {
-        this.screenGlow = { color: '#38bdf8', alpha: 0.25 };
+        this.screenGlow = { color: '#38bdf8', alpha: 0.2 };
         const colors = ['#f43f5e', '#f59e0b', '#22c55e', '#38bdf8', '#a855f7'];
-        const symbols = ['✌️', '🌈', '🕊️', '✨'];
-        for (let i = 0; i < 24; i++) {
-          const angle = Math.random() * Math.PI * 2;
-          const speed = 1.8 + Math.random() * 3.6;
+        this.particles.push({
+          x: cx, y: cy, vx: 0, vy: 0, size: 14, alpha: 0.85, decay: 0.035,
+          color: '#38bdf8', kind: 'ring', rotation: 0, vRot: 0
+        });
+        for (let i = 0; i < 6; i++) {
+          const angle = (i / 6) * Math.PI * 2;
+          const speed = 2 + Math.random() * 2.5;
           this.particles.push({
-            x: cx,
-            y: cy,
+            x: cx, y: cy,
             vx: Math.cos(angle) * speed,
-            vy: Math.sin(angle) * speed - 1.2,
-            size: 14 + Math.random() * 12,
+            vy: Math.sin(angle) * speed - 1.0,
+            size: 13,
             alpha: 1,
-            decay: 0.014,
+            decay: 0.026,
             color: colors[i % colors.length],
-            symbol: i % 2 === 0 ? symbols[i % symbols.length] : undefined,
-            kind: i % 2 === 0 ? 'symbol' : 'spark',
+            symbol: i === 0 ? '✌️' : i === 1 ? '🌈' : undefined,
+            kind: i < 2 ? 'symbol' : 'spark',
             rotation: 0,
             vRot: 0.05
           });
@@ -240,21 +243,20 @@ class GestureEffectsEngine {
       }
 
       case 'rock_on': {
-        this.screenGlow = { color: '#a855f7', alpha: 0.32 };
-        for (let i = 0; i < 20; i++) {
-          const angle = Math.random() * Math.PI * 2;
-          const speed = 3 + Math.random() * 5.5;
+        this.screenGlow = { color: '#a855f7', alpha: 0.25 };
+        for (let i = 0; i < 6; i++) {
+          const angle = (i / 6) * Math.PI * 2;
+          const speed = 2.8 + Math.random() * 3.2;
           this.particles.push({
-            x: cx,
-            y: cy,
+            x: cx, y: cy,
             vx: Math.cos(angle) * speed,
             vy: Math.sin(angle) * speed,
-            size: 16 + Math.random() * 14,
+            size: 14,
             alpha: 1,
-            decay: 0.022,
+            decay: 0.03,
             color: i % 2 === 0 ? '#c084fc' : '#22d3ee',
-            symbol: i % 3 === 0 ? '🤘' : i % 3 === 1 ? '⚡' : '🔥',
-            kind: i % 2 === 0 ? 'bolt' : 'symbol',
+            symbol: i === 0 ? '🤘' : i === 1 ? '🔥' : undefined,
+            kind: i < 2 ? 'symbol' : 'bolt',
             rotation: angle,
             vRot: 0.08
           });
@@ -263,91 +265,90 @@ class GestureEffectsEngine {
       }
 
       case 'open_palm': {
-        this.screenGlow = { color: '#22d3ee', alpha: 0.22 };
-        for (let r = 0; r < 3; r++) {
+        this.screenGlow = { color: '#22d3ee', alpha: 0.18 };
+        for (let r = 0; r < 2; r++) {
           this.particles.push({
-            x: cx, y: cy, vx: 0, vy: 0, size: 12 + r * 22, alpha: 0.9 - r * 0.2, decay: 0.022,
+            x: cx, y: cy, vx: 0, vy: 0, size: 12 + r * 20, alpha: 0.85 - r * 0.2, decay: 0.03,
             color: r === 0 ? '#22d3ee' : '#a855f7', kind: 'ring', rotation: 0, vRot: 0
           });
         }
-        for (let i = 0; i < 14; i++) {
-          const a = (i / 14) * Math.PI * 2;
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2;
           this.particles.push({
-            x: cx, y: cy, vx: Math.cos(a) * 3.5, vy: Math.sin(a) * 3.5, size: 12,
-            alpha: 1, decay: 0.02, color: '#67e8f9', kind: 'spark', rotation: 0, vRot: 0
+            x: cx, y: cy, vx: Math.cos(a) * 3.2, vy: Math.sin(a) * 3.2, size: 10,
+            alpha: 1, decay: 0.03, color: '#67e8f9', kind: 'spark', rotation: 0, vRot: 0
           });
         }
         break;
       }
 
       case 'closed_fist': {
-        this.screenGlow = { color: '#f97316', alpha: 0.35 };
+        this.screenGlow = { color: '#f97316', alpha: 0.25 };
         this.particles.push({
-          x: cx, y: cy, vx: 0, vy: 0, size: 22, alpha: 1, decay: 0.035,
+          x: cx, y: cy, vx: 0, vy: 0, size: 20, alpha: 0.95, decay: 0.038,
           color: '#fb923c', kind: 'ring', rotation: 0, vRot: 0
         });
-        for (let i = 0; i < 20; i++) {
-          const a = Math.random() * Math.PI * 2;
-          const sp = 3.5 + Math.random() * 5;
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2;
           this.particles.push({
-            x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
-            size: 16, alpha: 1, decay: 0.025, color: '#fb923c',
-            symbol: i % 2 === 0 ? '💥' : '⚡', kind: 'symbol', rotation: 0, vRot: 0.1
+            x: cx, y: cy, vx: Math.cos(a) * 3.8, vy: Math.sin(a) * 3.8,
+            size: 14, alpha: 1, decay: 0.032, color: '#fb923c',
+            symbol: i < 2 ? '💥' : undefined, kind: i < 2 ? 'symbol' : 'spark', rotation: 0, vRot: 0.1
           });
         }
         break;
       }
 
       case 'namaste': {
-        this.screenGlow = { color: '#fbbf24', alpha: 0.32 };
-        const syms = ['🙏', '🪷', '✨', '🕉️'];
-        for (let i = 0; i < 22; i++) {
-          const a = (i / 22) * Math.PI * 2;
+        this.screenGlow = { color: '#fbbf24', alpha: 0.25 };
+        const syms = ['🙏', '🪷', '✨'];
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
           this.particles.push({
-            x: cx + Math.cos(a) * 18,
-            y: cy + Math.sin(a) * 18,
-            vx: Math.cos(a) * 2.1,
-            vy: Math.sin(a) * 2.1 - 0.8,
-            size: 18,
+            x: cx + Math.cos(a) * 16,
+            y: cy + Math.sin(a) * 16,
+            vx: Math.cos(a) * 2.0,
+            vy: Math.sin(a) * 2.0 - 0.8,
+            size: 16,
             alpha: 1,
-            decay: 0.013,
+            decay: 0.024,
             color: '#fbbf24',
-            symbol: syms[i % syms.length],
-            kind: 'symbol',
+            symbol: i < 3 ? syms[i] : undefined,
+            kind: i < 3 ? 'symbol' : 'spark',
             rotation: 0,
             vRot: 0
           });
         }
         this.particles.push({
-          x: cx, y: cy, vx: 0, vy: 0, size: 20, alpha: 0.95, decay: 0.02,
+          x: cx, y: cy, vx: 0, vy: 0, size: 18, alpha: 0.9, decay: 0.028,
           color: '#fbbf24', kind: 'ring', rotation: 0, vRot: 0
         });
         break;
       }
 
       case 'middle_finger': {
-        this.screenGlow = { color: '#ef4444', alpha: 0.38 };
-        const abusiveSymbols = ['🤬', '🖕', '#@!$%', '💢', '$#!%', '💀', '🔥', '⚠️', '&%@!'];
+        this.screenGlow = { color: '#ef4444', alpha: 0.3 };
+        const abusiveSymbols = ['🤬', '#@!$%', '🖕', '💢', '$#!%', '💀'];
         this.particles.push({
-          x: cx, y: cy, vx: 0, vy: 0, size: 20, alpha: 1, decay: 0.03,
+          x: cx, y: cy, vx: 0, vy: 0, size: 18, alpha: 0.95, decay: 0.032,
           color: '#ef4444', kind: 'ring', rotation: 0, vRot: 0
         });
-        for (let i = 0; i < 28; i++) {
-          const angle = Math.random() * Math.PI * 2;
-          const speed = 2.4 + Math.random() * 4.8;
+        for (let i = 0; i < 6; i++) {
+          const angle = (i / 6) * Math.PI * 2 + 0.25;
+          const speed = 2.6 + Math.random() * 2.4;
           this.particles.push({
-            x: cx + (Math.random() - 0.5) * 40,
-            y: cy + (Math.random() - 0.5) * 40,
+            x: cx + (Math.random() - 0.5) * 24,
+            y: cy + (Math.random() - 0.5) * 24,
             vx: Math.cos(angle) * speed,
-            vy: Math.sin(angle) * speed - 1.4,
-            size: 15 + Math.random() * 12,
+            vy: Math.sin(angle) * speed - 1.2,
+            size: 16,
             alpha: 1,
-            decay: 0.013 + Math.random() * 0.008,
+            decay: 0.024,
             color: i % 2 === 0 ? '#ef4444' : '#f97316',
             symbol: abusiveSymbols[i % abusiveSymbols.length],
             kind: 'symbol',
-            rotation: (Math.random() - 0.5) * 0.35,
-            vRot: (Math.random() - 0.5) * 0.04
+            rotation: (Math.random() - 0.5) * 0.25,
+            vRot: (Math.random() - 0.5) * 0.03
           });
         }
         break;
@@ -362,19 +363,18 @@ class GestureEffectsEngine {
         const meta = GESTURE_EFFECT_CATALOG.find((m) => m.key === key);
         const color = meta?.color || '#c084fc';
         const emoji = meta?.emoji || '✨';
-        this.screenGlow = { color, alpha: 0.22 };
+        this.screenGlow = { color, alpha: 0.18 };
         this.particles.push({
-          x: cx, y: cy, vx: 0, vy: 0, size: 15, alpha: 0.9, decay: 0.028,
+          x: cx, y: cy, vx: 0, vy: 0, size: 15, alpha: 0.9, decay: 0.032,
           color, kind: 'ring', rotation: 0, vRot: 0
         });
-        for (let i = 0; i < 16; i++) {
-          const a = Math.random() * Math.PI * 2;
-          const sp = 2 + Math.random() * 4;
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2;
           this.particles.push({
-            x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1.2,
-            size: 14 + Math.random() * 10, alpha: 1, decay: 0.018, color,
-            symbol: i % 2 === 0 ? emoji : '✨',
-            kind: i % 3 === 0 ? 'star' : 'symbol',
+            x: cx, y: cy, vx: Math.cos(a) * 2.6, vy: Math.sin(a) * 2.6 - 1.0,
+            size: 14, alpha: 1, decay: 0.028, color,
+            symbol: i < 2 ? emoji : undefined,
+            kind: i < 2 ? 'symbol' : 'spark',
             rotation: 0, vRot: 0.05
           });
         }
@@ -426,8 +426,6 @@ class GestureEffectsEngine {
       if (p.kind === 'ring') {
         ctx.strokeStyle = p.color;
         ctx.lineWidth = 3;
-        ctx.shadowColor = p.color;
-        ctx.shadowBlur = 14;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
         ctx.stroke();
@@ -437,8 +435,6 @@ class GestureEffectsEngine {
         ctx.rotate(p.rotation);
         const s = p.size * 0.55;
         ctx.fillStyle = p.color;
-        ctx.shadowColor = p.color;
-        ctx.shadowBlur = 10;
         ctx.beginPath();
         ctx.moveTo(0, s * 0.4);
         ctx.bezierCurveTo(-s, -s * 0.4, -s * 0.5, -s * 1.15, 0, -s * 0.45);
@@ -448,8 +444,6 @@ class GestureEffectsEngine {
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rotation);
         ctx.fillStyle = p.color;
-        ctx.shadowColor = p.color;
-        ctx.shadowBlur = 10;
         ctx.beginPath();
         const spikes = p.kind === 'star' ? 5 : 4;
         const outer = p.size * 0.45;
@@ -467,8 +461,6 @@ class GestureEffectsEngine {
         ctx.rotate(p.rotation);
         ctx.strokeStyle = p.color;
         ctx.lineWidth = 2.5;
-        ctx.shadowColor = p.color;
-        ctx.shadowBlur = 10;
         ctx.beginPath();
         ctx.moveTo(-6, -10);
         ctx.lineTo(2, -1);

@@ -31,6 +31,7 @@ import { openPreferredCameraStream } from '../utils/cameraDevices';
 import { moodDetector } from '../utils/moodDetector';
 import { gestureClassifier, GESTURE_DICTIONARY, CustomGestureResult } from '../utils/gestureClassifier';
 import { gestureEffects, GESTURE_EFFECT_CATALOG } from '../utils/gestureEffects';
+import { airStudioVisuals } from '../utils/airStudioVisuals';
 import {
   drawFaceDetectorResults,
   drawFaceLandmarkerResults,
@@ -106,6 +107,7 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
 
   // Pipeline 3: Gesture Recognizer & FX
   const [currentGesture, setCurrentGesture] = useState<CustomGestureResult | null>(null);
+  const lastGestureKeyRef = useRef<string>('');
   const [familyFriendlyMode, setFamilyFriendlyMode] = useState(false);
   const [gestureFxEnabled, setGestureFxEnabled] = useState(true);
   const [gestureSoundEnabled, setGestureSoundEnabled] = useState(true);
@@ -388,6 +390,8 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
     }
 
     gestureEffects.clear();
+    airStudioVisuals.reset();
+    lastGestureKeyRef.current = '';
     setActiveFxBanner(null);
     setFps(0);
     setLatencyMs(0);
@@ -411,6 +415,8 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
       if (ctx) ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
     }
     gestureEffects.clear();
+    airStudioVisuals.reset();
+    lastGestureKeyRef.current = '';
     setActiveFxBanner(null);
 
     setIsModelLoading(true);
@@ -608,18 +614,22 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
 
       case 'gesture_recognizer': {
         const landmarksList = result.landmarks || [];
-        const handednessList = result.handedness || [];
-        const gesturesList = result.gestures || [];
         setDetectedCount(landmarksList.length);
 
-        drawHandResults(ctx, landmarksList, handednessList, gesturesList, width, height, curSettings);
+        // Music-studio style glowing cyan skeleton + green fingertip nodes + comet motion trails
+        if (curSettings.showConnectors || curSettings.showLandmarks) {
+          airStudioVisuals.drawGlowingHands(ctx, landmarksList, width, height);
+        }
 
         const isFamilyFriendly = familyFriendlyModeRef.current;
 
         // Custom Rule-Based Gesture Classification (pass ALL hands so Heart 🫶 & Namaste 🙏 work!)
         if (landmarksList.length > 0) {
           const classified = gestureClassifier.classifyHandLandmarks(landmarksList[0], 0, landmarksList);
-          setCurrentGesture(classified);
+          if (classified.rawLabel !== lastGestureKeyRef.current) {
+            lastGestureKeyRef.current = classified.rawLabel;
+            setCurrentGesture(classified);
+          }
 
           // Trigger Gesture Visual Effects + Sound Synthesis
           if (gestureFxEnabledRef.current && classified.rawLabel !== 'Scanning') {
@@ -658,6 +668,9 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
             }
             return prev;
           });
+        } else if (lastGestureKeyRef.current !== '') {
+          lastGestureKeyRef.current = '';
+          setCurrentGesture(null);
         }
 
         // Advance and draw active particle effects on canvas

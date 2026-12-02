@@ -106,8 +106,8 @@ export class AirStudioVisuals {
           }
         }
 
-        // Emit golden/cyan particles on movement
-        if (speed > 3 && this.particles.length < 180) {
+        // Emit golden/cyan particles on movement (lightweight cap for 60fps)
+        if (speed > 3 && this.particles.length < 75) {
           this.particles.push({
             x: px + (Math.random() - 0.5) * 6,
             y: py + (Math.random() - 0.5) * 6,
@@ -115,37 +115,44 @@ export class AirStudioVisuals {
             vy: (Math.random() - 0.5) * 1.4 - 0.4,
             life: 1,
             color: tipIdx === 4 ? '#facc15' : '#67e8f9',
-            size: Math.random() * 2.5 + 1.2
+            size: Math.random() * 2.4 + 1.2
           });
         }
       });
 
-      // 2. Glowing cyan skeleton lines
+      // 2. Two-pass zero-lag glowing cyan skeleton (avoids slow Canvas shadowBlur)
       ctx.save();
-      ctx.strokeStyle = '#22d3ee';
-      ctx.shadowColor = 'rgba(34, 211, 238, 0.85)';
-      ctx.shadowBlur = 10;
-      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.28)';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
       HAND_CONNECTIONS.forEach(([a, b]) => {
         const p1 = lm[a];
         const p2 = lm[b];
         if (!p1 || !p2) return;
-        ctx.beginPath();
         ctx.moveTo(p1.x * w, p1.y * h);
         ctx.lineTo(p2.x * w, p2.y * h);
-        ctx.stroke();
       });
+      ctx.stroke();
+
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
       ctx.restore();
 
-      // 3. Bright green fingertip & joint nodes
+      // 3. Bright green fingertip & cyan joint nodes (no slow shadowBlur)
       ctx.save();
       lm.forEach((pt, idx) => {
         const isTip = FINGERTIPS.includes(idx);
+        if (isTip) {
+          ctx.beginPath();
+          ctx.arc(pt.x * w, pt.y * h, 8, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(74, 222, 128, 0.28)';
+          ctx.fill();
+        }
         ctx.beginPath();
-        ctx.arc(pt.x * w, pt.y * h, isTip ? 5 : 2.6, 0, Math.PI * 2);
+        ctx.arc(pt.x * w, pt.y * h, isTip ? 4.8 : 2.5, 0, Math.PI * 2);
         ctx.fillStyle = isTip ? '#4ade80' : '#a5f3fc';
-        ctx.shadowColor = isTip ? 'rgba(74, 222, 128, 0.9)' : 'rgba(165, 243, 252, 0.6)';
-        ctx.shadowBlur = isTip ? 10 : 4;
         ctx.fill();
       });
       ctx.restore();
