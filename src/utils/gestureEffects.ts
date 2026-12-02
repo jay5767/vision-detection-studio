@@ -26,8 +26,8 @@ export const GESTURE_EFFECT_CATALOG: GestureEffectMeta[] = [
   { key: 'heart', label: 'Heart (Two Hands)', emoji: '🫶', fxName: 'Romantic Hearts & Love Track', color: '#ec4899', bannerText: '💖 Romantic Heart Aura!' },
   { key: 'i_love_you', label: 'I Love You (🤟)', emoji: '🤟', fxName: 'Love Sparks & Love Groove', color: '#f43f5e', bannerText: '💘 Love Sparks Activated!' },
   { key: 'thumbs_up', label: 'Thumbs Up (👍)', emoji: '👍', fxName: 'Golden Stars & Thumbs Up Baby', color: '#f59e0b', bannerText: '🏆 Thumbs Up, Baby!' },
-  { key: 'thumbs_down', label: 'Thumbs Down (👎)', emoji: '👎', fxName: 'Crimson Drop & Wah Synth', color: '#ef4444', bannerText: '👎 Thumbs Down Drop' },
-  { key: 'peace', label: 'Peace / Victory (✌️)', emoji: '✌️', fxName: 'Rainbow Prism & Wind Chime', color: '#38bdf8', bannerText: '🌈 Peace & Harmony Chime' },
+  { key: 'thumbs_down', label: 'Thumbs Down (👎)', emoji: '👎', fxName: 'Crimson Drop & 4 Thumbs Down', color: '#ef4444', bannerText: '👎 Four Thumbs Down!' },
+  { key: 'peace', label: 'Peace / Victory (✌️)', emoji: '✌️', fxName: 'Rainbow Prism & Victory Cheer', color: '#38bdf8', bannerText: '🏆 Victory! Wooo!!' },
   { key: 'rock_on', label: 'Rock On (🤘)', emoji: '🤘', fxName: 'Electric Lightning & Power Riff', color: '#a855f7', bannerText: '⚡ Rock On Power Chord!' },
   { key: 'open_palm', label: 'Open Palm (✋)', emoji: '✋', fxName: 'Cosmic Ripple & Zen Bowl', color: '#22d3ee', bannerText: '🌊 Zen Shockwave Ripple' },
   { key: 'closed_fist', label: 'Closed Fist (✊)', emoji: '✊', fxName: 'Power Punch & 808 Boom', color: '#f97316', bannerText: '💥 Power Punch Impact!' },
@@ -47,13 +47,15 @@ export const GESTURE_EFFECT_CATALOG: GestureEffectMeta[] = [
   { key: 'palms_up', label: 'Palms Up (🤲)', emoji: '🤲', fxName: 'Golden Offering Glow', color: '#fde047', bannerText: '🤲 Golden Serenity Aura' },
   { key: 'pinch', label: 'Pinch (🤏)', emoji: '🤏', fxName: 'Magic Snap & Pop Pluck', color: '#e879f9', bannerText: '💫 Magic Pinch Spark!' },
   { key: 'three', label: 'Three / Four (3️⃣/4️⃣)', emoji: '3️⃣', fxName: 'Kalimba Orbs', color: '#34d399', bannerText: '🎶 Geometric Kalimba Burst' },
-  { key: 'middle_finger', label: 'Middle Finger (🖕)', emoji: '🖕', fxName: 'Censored Abusive Symbols', color: '#ef4444', bannerText: '🤬 #@!$% Defiance Burst!' }
+  { key: 'middle_finger', label: 'Middle Finger (🖕)', emoji: '🖕', fxName: 'Abusive Burst & Real Bad Clip', color: '#ef4444', bannerText: '🤬 Oh No, It Is Real Bad! 🖕' }
 ];
 
 class GestureEffectsEngine {
   private audioCtx: AudioContext | null = null;
-  private romanceAudio: HTMLAudioElement | null = null;
-  private thumbsUpAudio: HTMLAudioElement | null = null;
+  private clipBank: Map<string, HTMLAudioElement> = new Map();
+  private activeClip: HTMLAudioElement | null = null;
+  private clipStopTimer: any = null;
+  private clipFadeTimer: any = null;
   private particles: GestureParticle[] = [];
   private activeBanner: { text: string; color: string; expiresAt: number } | null = null;
   private screenGlow: { color: string; alpha: number } = { color: '#ec4899', alpha: 0 };
@@ -62,12 +64,69 @@ class GestureEffectsEngine {
 
   constructor() {
     if (typeof window !== 'undefined' && typeof Audio !== 'undefined') {
-      this.romanceAudio = new Audio('/audio/gestures/love-groove.mp3');
-      this.romanceAudio.preload = 'auto';
-
-      this.thumbsUpAudio = new Audio('/audio/gestures/thumbs-up-baby.mp3');
-      this.thumbsUpAudio.preload = 'auto';
+      const clips: Record<string, string> = {
+        love: '/audio/gestures/love-groove.mp3',
+        thumbs_up: '/audio/gestures/thumbs-up-baby.mp3',
+        thumbs_down: '/audio/gestures/thumbs-down-4x.mp3',
+        peace: '/audio/gestures/victory-cheer.mp3',
+        middle_finger: '/audio/gestures/middle-finger-bad.mp3'
+      };
+      Object.entries(clips).forEach(([k, url]) => {
+        const el = new Audio(url);
+        el.preload = 'auto';
+        this.clipBank.set(k, el);
+      });
     }
+  }
+
+  private stopActiveClip() {
+    if (this.clipFadeTimer) {
+      clearInterval(this.clipFadeTimer);
+      this.clipFadeTimer = null;
+    }
+    if (this.clipStopTimer) {
+      clearTimeout(this.clipStopTimer);
+      this.clipStopTimer = null;
+    }
+    if (this.activeClip) {
+      try {
+        this.activeClip.pause();
+        this.activeClip.currentTime = 0;
+        this.activeClip.volume = 1;
+      } catch {}
+      this.activeClip = null;
+    }
+  }
+
+  private playClip(clipKey: string, maxDurationMs?: number, keepPlayingIfSame: boolean = false): boolean {
+    const el = this.clipBank.get(clipKey);
+    if (!el) return false;
+
+    if (keepPlayingIfSame && this.activeClip === el && !el.paused && !el.ended) {
+      return true;
+    }
+
+    this.stopActiveClip();
+    el.volume = 1;
+    el.currentTime = 0;
+    this.activeClip = el;
+    el.play().catch(() => { });
+
+    if (maxDurationMs && maxDurationMs > 300) {
+      const fadeStartMs = Math.max(100, maxDurationMs - 400);
+      this.clipStopTimer = setTimeout(() => {
+        let vol = 1;
+        this.clipFadeTimer = setInterval(() => {
+          vol = Math.max(0, vol - 0.14);
+          el.volume = vol;
+          if (vol <= 0.02) {
+            this.stopActiveClip();
+          }
+        }, 50);
+      }, fadeStartMs);
+    }
+
+    return true;
   }
 
   private ensureAudio(): AudioContext | null {
@@ -77,7 +136,7 @@ class GestureEffectsEngine {
       if (Ctx) this.audioCtx = new Ctx();
     }
     if (this.audioCtx && this.audioCtx.state === 'suspended') {
-      this.audioCtx.resume().catch(() => {});
+      this.audioCtx.resume().catch(() => { });
     }
     return this.audioCtx;
   }
@@ -87,14 +146,7 @@ class GestureEffectsEngine {
     this.activeBanner = null;
     this.screenGlow.alpha = 0;
     this.lastPlayedKey = '';
-    if (this.romanceAudio) {
-      this.romanceAudio.pause();
-      this.romanceAudio.currentTime = 0;
-    }
-    if (this.thumbsUpAudio) {
-      this.thumbsUpAudio.pause();
-      this.thumbsUpAudio.currentTime = 0;
-    }
+    this.stopActiveClip();
   }
 
   public getActiveBanner() {
@@ -663,17 +715,7 @@ class GestureEffectsEngine {
     switch (key) {
       case 'heart':
       case 'i_love_you': {
-        if (this.thumbsUpAudio) {
-          this.thumbsUpAudio.pause();
-          this.thumbsUpAudio.currentTime = 0;
-        }
-        if (this.romanceAudio) {
-          if (this.romanceAudio.paused || this.romanceAudio.ended) {
-            this.romanceAudio.currentTime = 0;
-            this.romanceAudio.play().catch(() => {});
-          }
-          break;
-        }
+        if (this.playClip('love', undefined, true)) break;
         const notes = [349.23, 440.0, 523.25, 659.25, 783.99, 1046.5];
         notes.forEach((f, i) => {
           this.playNote(ctx, f, now + i * 0.09, 0.85, 'sine', 0.16);
@@ -682,15 +724,7 @@ class GestureEffectsEngine {
       }
 
       case 'thumbs_up': {
-        if (this.romanceAudio) {
-          this.romanceAudio.pause();
-          this.romanceAudio.currentTime = 0;
-        }
-        if (this.thumbsUpAudio) {
-          this.thumbsUpAudio.currentTime = 0;
-          this.thumbsUpAudio.play().catch(() => {});
-          break;
-        }
+        if (this.playClip('thumbs_up')) break;
         [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
           this.playNote(ctx, f, now + i * 0.08, 0.42, 'triangle', 0.2);
         });
@@ -698,7 +732,7 @@ class GestureEffectsEngine {
       }
 
       case 'thumbs_down': {
-        // Descending "wah-wah" trombone drop
+        if (this.playClip('thumbs_down')) break;
         [246.94, 233.08, 220.0, 196.0].forEach((f, i) => {
           this.playNote(ctx, f, now + i * 0.15, i === 3 ? 0.5 : 0.16, 'sawtooth', 0.1);
         });
@@ -706,7 +740,8 @@ class GestureEffectsEngine {
       }
 
       case 'peace': {
-        // Dreamy pentatonic rainbow chime
+        // Shorten victory cheer cleanly (~2.2s with smooth 400ms fadeout)
+        if (this.playClip('peace', 2200)) break;
         [523.25, 587.33, 659.25, 783.99, 880.0].forEach((f, i) => {
           this.playNote(ctx, f, now + i * 0.07, 0.55, 'sine', 0.15);
         });
@@ -795,6 +830,7 @@ class GestureEffectsEngine {
       }
 
       case 'middle_finger': {
+        if (!familyFriendlyMode && this.playClip('middle_finger')) break;
         this.playNote(ctx, familyFriendlyMode ? 1000 : 185, now, 0.32, familyFriendlyMode ? 'sine' : 'sawtooth', 0.15);
         break;
       }

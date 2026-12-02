@@ -138,6 +138,7 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
   const [showJointIndices, setShowJointIndices] = useState(false);
   const [handTrailDurationSec, setHandTrailDurationSec] = useState<number>(2.5);
   const [handTrailTipsMode, setHandTrailTipsMode] = useState<'all' | 'index'>('all');
+  const [handTrailFxStyle, setHandTrailFxStyle] = useState<'neon' | 'rainbow' | 'sparks' | 'plasma'>('neon');
   const [handAngles, setHandAngles] = useState<{
     thumb: number;
     index: number;
@@ -186,7 +187,10 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
   handTrailDurationSecRef.current = handTrailDurationSec;
   const handTrailTipsModeRef = useRef(handTrailTipsMode);
   handTrailTipsModeRef.current = handTrailTipsMode;
+  const handTrailFxStyleRef = useRef(handTrailFxStyle);
+  handTrailFxStyleRef.current = handTrailFxStyle;
   const handTrailPointsRef = useRef<Map<string, Array<{ x: number; y: number; t: number }>>>(new Map());
+  const handTrailSparksRef = useRef<Array<{ x: number; y: number; vx: number; vy: number; life: number; color: string; size: number }>>([]);
   const ignorePersonBoxRef = useRef(ignorePersonBox);
   ignorePersonBoxRef.current = ignorePersonBox;
   const recognizeTeamFacesRef = useRef(recognizeTeamFaces);
@@ -434,6 +438,7 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
     gestureEffects.clear();
     airStudioVisuals.reset();
     handTrailPointsRef.current.clear();
+    handTrailSparksRef.current = [];
     faceIdentityMatcher.resetVotes();
     cachedFaceMatchesRef.current = [];
     cachedCommonTagsRef.current = [];
@@ -465,6 +470,7 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
     gestureEffects.clear();
     airStudioVisuals.reset();
     handTrailPointsRef.current.clear();
+    handTrailSparksRef.current = [];
     faceIdentityMatcher.resetVotes();
     cachedFaceMatchesRef.current = [];
     cachedCommonTagsRef.current = [];
@@ -762,6 +768,7 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
 
         const trailDurationMs = Math.max(500, Math.min(6000, handTrailDurationSecRef.current * 1000));
         const activeTips = handTrailTipsModeRef.current === 'index' ? [8] : [4, 8, 12, 16, 20];
+        const fxStyle = handTrailFxStyleRef.current;
         const tipColors: Record<number, string> = {
           4: '#fbbf24',  // thumb amber
           8: '#22d3ee',  // index cyan
@@ -770,7 +777,7 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
           20: '#f472b6'  // pinky pink
         };
 
-        // Append current fingertip coordinates with timestamps
+        // Append current fingertip coordinates with timestamps + emit sparks on motion
         landmarksList.forEach((lm: any[], hIdx: number) => {
           activeTips.forEach((tipIdx) => {
             const pt = lm[tipIdx];
@@ -784,15 +791,36 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
               handTrailPointsRef.current.set(key, pts);
             }
             const prevPt = pts[pts.length - 1];
-            if (prevPt && Math.hypot(px - prevPt.x, py - prevPt.y) > width * 0.28) {
-              // Break continuity cleanly if hand teleports across the screen
+            const moveDist = prevPt && !Number.isNaN(prevPt.x) ? Math.hypot(px - prevPt.x, py - prevPt.y) : 0;
+            if (prevPt && moveDist > width * 0.28) {
               pts.push({ x: NaN, y: NaN, t: now });
+            } else if (moveDist > 4 && (fxStyle === 'sparks' || fxStyle === 'plasma')) {
+              const sparkColor =
+                fxStyle === 'plasma'
+                  ? (tipIdx % 8 === 0 ? '#38bdf8' : '#e879f9')
+                  : tipColors[tipIdx] || '#22d3ee';
+              if (handTrailSparksRef.current.length < 95) {
+                handTrailSparksRef.current.push({
+                  x: px + (Math.random() - 0.5) * 6,
+                  y: py + (Math.random() - 0.5) * 6,
+                  vx: (Math.random() - 0.5) * 2.2,
+                  vy: (Math.random() - 0.5) * 2.2 - 0.6,
+                  life: 1,
+                  color: sparkColor,
+                  size: 1.8 + Math.random() * 2.6
+                });
+              }
             }
             pts.push({ x: px, y: py, t: now });
           });
         });
 
-        // Render and expire trails strictly after the user-configured trailDurationMs (2-3s default)
+        // Render cool glowing trails lasting for manual trailDurationMs (2-3s default)
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
         handTrailPointsRef.current.forEach((pts, key) => {
           const valid = pts.filter((p) => now - p.t <= trailDurationMs);
           if (valid.length === 0) {
@@ -802,26 +830,89 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
           handTrailPointsRef.current.set(key, valid);
 
           const tipIdx = parseInt(key.split('_')[1] || '8', 10);
-          const color = tipColors[tipIdx] || '#22d3ee';
+          const baseColor = tipColors[tipIdx] || '#22d3ee';
 
-          ctx.save();
-          ctx.lineCap = 'round';
-          ctx.lineJoin = 'round';
           for (let i = 1; i < valid.length; i++) {
             const p0 = valid[i - 1];
             const p1 = valid[i];
             if (Number.isNaN(p0.x) || Number.isNaN(p1.x)) continue;
+
             const life = Math.max(0, 1 - (now - p1.t) / trailDurationMs);
-            ctx.strokeStyle = color;
-            ctx.globalAlpha = Math.pow(life, 1.3) * 0.92;
-            ctx.lineWidth = tipIdx === 8 ? 2 + life * 4.5 : 1.5 + life * 3;
+            const alpha = Math.pow(life, 1.25);
+            const segColor =
+              fxStyle === 'rainbow'
+                ? `hsl(${(now * 0.14 + i * 7 + tipIdx * 14) % 360}, 95%, 62%)`
+                : fxStyle === 'plasma'
+                ? `hsl(${(265 + Math.sin(i * 0.35 + now * 0.008) * 55 + 360) % 360}, 95%, 64%)`
+                : baseColor;
+
+            // Outer soft glow ribbon
+            ctx.strokeStyle = segColor;
+            ctx.globalAlpha = alpha * 0.42;
+            ctx.lineWidth = (tipIdx === 8 ? 8 : 5.5) * (0.35 + life * 0.75);
             ctx.beginPath();
             ctx.moveTo(p0.x, p0.y);
             ctx.lineTo(p1.x, p1.y);
             ctx.stroke();
+
+            // Inner bright core ribbon
+            ctx.strokeStyle = fxStyle === 'rainbow' ? segColor : '#ffffff';
+            ctx.globalAlpha = alpha * 0.85;
+            ctx.lineWidth = (tipIdx === 8 ? 2.8 : 1.9) * (0.35 + life * 0.75);
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+
+            // Plasma energy pulse rings along active nodes
+            if (fxStyle === 'plasma' && i % 6 === 0 && life > 0.35) {
+              ctx.globalAlpha = alpha * 0.65;
+              ctx.fillStyle = segColor;
+              ctx.beginPath();
+              ctx.arc(p1.x, p1.y, 2.5 + life * 2.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
           }
-          ctx.restore();
+
+          // Active fingertip halo orb
+          const head = valid[valid.length - 1];
+          if (head && !Number.isNaN(head.x)) {
+            const headLife = Math.max(0, 1 - (now - head.t) / trailDurationMs);
+            if (headLife > 0.05) {
+              const haloColor =
+                fxStyle === 'rainbow' ? `hsl(${(now * 0.14 + tipIdx * 24) % 360}, 95%, 65%)` : baseColor;
+              const grad = ctx.createRadialGradient(head.x, head.y, 1, head.x, head.y, 18 * headLife);
+              grad.addColorStop(0, '#ffffff');
+              grad.addColorStop(0.35, haloColor);
+              grad.addColorStop(1, 'rgba(0,0,0,0)');
+              ctx.globalAlpha = headLife * 0.9;
+              ctx.fillStyle = grad;
+              ctx.beginPath();
+              ctx.arc(head.x, head.y, 18 * headLife, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
         });
+
+        // Render and advance drifting trail sparks
+        if (handTrailSparksRef.current.length > 0) {
+          const aliveSparks: typeof handTrailSparksRef.current = [];
+          for (const s of handTrailSparksRef.current) {
+            s.x += s.vx;
+            s.y += s.vy;
+            s.vy += 0.02;
+            s.life -= 0.025;
+            if (s.life <= 0.04) continue;
+            ctx.globalAlpha = s.life * 0.9;
+            ctx.fillStyle = s.color;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.size * s.life, 0, Math.PI * 2);
+            ctx.fill();
+            aliveSparks.push(s);
+          }
+          handTrailSparksRef.current = aliveSparks;
+        }
+        ctx.restore();
 
         drawHandResults(ctx, landmarksList, handednessList, [], width, height, curSettings);
 
@@ -1915,8 +2006,31 @@ export const VisionLabView: React.FC<VisionLabViewProps> = ({ onNavigate }) => {
                 </button>
               </div>
 
+              {/* Trail FX Style Pills */}
+              <div className="flex items-center bg-white/5 p-1 rounded-xl border border-white/10 text-[11px] font-bold">
+                {([
+                  { id: 'neon', label: 'Neon Saber' },
+                  { id: 'rainbow', label: 'Aurora' },
+                  { id: 'sparks', label: 'Stardust' },
+                  { id: 'plasma', label: 'Plasma' }
+                ] as const).map((style) => (
+                  <button
+                    key={style.id}
+                    onClick={() => setHandTrailFxStyle(style.id)}
+                    className={`px-2.5 py-1 rounded-lg transition ${
+                      handTrailFxStyle === style.id ? 'bg-[#7b39fc] text-white' : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {style.label}
+                  </button>
+                ))}
+              </div>
+
               <button
-                onClick={() => handTrailPointsRef.current.clear()}
+                onClick={() => {
+                  handTrailPointsRef.current.clear();
+                  handTrailSparksRef.current = [];
+                }}
                 className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-300 hover:text-white transition"
               >
                 Clear Trails
