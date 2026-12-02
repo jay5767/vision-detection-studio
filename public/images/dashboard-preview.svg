@@ -1,0 +1,224 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0a0d14"/>
+      <stop offset="50%" stop-color="#0e1320"/>
+      <stop offset="100%" stop-color="#080a10"/>
+    </linearGradient>
+    <linearGradient id="purple-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7b39fc"/>
+      <stop offset="100%" stop-color="#a855f7"/>
+    </linearGradient>
+    <linearGradient id="cyan-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#06b6d4"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+    <linearGradient id="chart-area" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#7b39fc" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#7b39fc" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="glow-card" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.08)"/>
+      <stop offset="100%" stop-color="rgba(255,255,255,0.02)"/>
+    </linearGradient>
+    <filter id="soft-shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.6"/>
+    </filter>
+  </defs>
+
+  <!-- Background Base -->
+  <rect width="1200" height="680" rx="8" fill="url(#bg-grad)"/>
+
+  <!-- Top App Navigation Bar -->
+  <g transform="translate(0, 0)">
+    <rect width="1200" height="56" fill="#0d111a" fill-opacity="0.9"/>
+    <line x1="0" y1="56" x2="1200" y2="56" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+    
+    <!-- Window controls -->
+    <circle cx="28" cy="28" r="5" fill="#ef4444" opacity="0.8"/>
+    <circle cx="44" cy="28" r="5" fill="#eab308" opacity="0.8"/>
+    <circle cx="60" cy="28" r="5" fill="#22c55e" opacity="0.8"/>
+
+    <!-- Search/Status bar -->
+    <rect x="180" y="14" width="360" height="28" rx="6" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.08)"/>
+    <text x="210" y="32" font-family="'Manrope', sans-serif" font-size="11" fill="#64748b">Search AI agents, tasks, or vision pipelines...</text>
+    <circle cx="196" cy="28" r="4" fill="none" stroke="#64748b" stroke-width="1.5"/>
+
+    <!-- Live Status Pills -->
+    <g transform="translate(860, 15)">
+      <rect width="120" height="26" rx="13" fill="rgba(34, 197, 94, 0.1)" stroke="rgba(34, 197, 94, 0.3)"/>
+      <circle cx="14" cy="13" r="3.5" fill="#22c55e"/>
+      <text x="26" y="17" font-family="'JetBrains Mono', monospace" font-size="10" font-weight="600" fill="#4ade80">14 AGENTS ACTIVE</text>
+    </g>
+
+    <g transform="translate(995, 15)">
+      <rect width="175" height="26" rx="6" fill="#7b39fc"/>
+      <text x="87" y="17" font-family="'Manrope', sans-serif" font-size="11" font-weight="600" fill="#ffffff" text-anchor="middle">+ Launch New Agent</text>
+    </g>
+  </g>
+
+  <!-- Left Sidebar -->
+  <g transform="translate(0, 56)">
+    <rect width="210" height="624" fill="#090c13" fill-opacity="0.95"/>
+    <line x1="210" y1="0" x2="210" y2="624" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
+
+    <!-- Menu Section: Main -->
+    <text x="24" y="32" font-family="'Manrope', sans-serif" font-size="10" font-weight="700" fill="#475569" letter-spacing="1">PLATFORM</text>
+    
+    <!-- Active Nav Item -->
+    <g transform="translate(14, 44)">
+      <rect width="182" height="34" rx="6" fill="rgba(123, 57, 252, 0.15)" stroke="rgba(123, 57, 252, 0.3)"/>
+      <rect x="0" y="8" width="3" height="18" rx="1.5" fill="#7b39fc"/>
+      <text x="36" y="21" font-family="'Manrope', sans-serif" font-size="12" font-weight="600" fill="#ffffff">Overview Dashboard</text>
+    </g>
+
+    <!-- Other Nav Items -->
+    <g transform="translate(14, 84)">
+      <text x="36" y="21" font-family="'Manrope', sans-serif" font-size="12" font-weight="500" fill="#94a3b8">Autonomous Agents</text>
+    </g>
+    <g transform="translate(14, 120)">
+      <text x="36" y="21" font-family="'Manrope', sans-serif" font-size="12" font-weight="500" fill="#94a3b8">MediaPipe Vision AI</text>
+      <circle cx="165" cy="16" r="3.5" fill="#06b6d4"/>
+    </g>
+    <g transform="translate(14, 156)">
+      <text x="36" y="21" font-family="'Manrope', sans-serif" font-size="12" font-weight="500" fill="#94a3b8">Lead Generation</text>
+    </g>
+    <g transform="translate(14, 192)">
+      <text x="36" y="21" font-family="'Manrope', sans-serif" font-size="12" font-weight="500" fill="#94a3b8">Customer Support</text>
+    </g>
+    <g transform="translate(14, 228)">
+      <text x="36" y="21" font-family="'Manrope', sans-serif" font-size="12" font-weight="500" fill="#94a3b8">Automated Workflows</text>
+    </g>
+
+    <text x="24" y="295" font-family="'Manrope', sans-serif" font-size="10" font-weight="700" fill="#475569" letter-spacing="1">SETTINGS</text>
+    <g transform="translate(14, 308)">
+      <text x="36" y="21" font-family="'Manrope', sans-serif" font-size="12" font-weight="500" fill="#94a3b8">API Keys &amp; Webhooks</text>
+    </g>
+    <g transform="translate(14, 344)">
+      <text x="36" y="21" font-family="'Manrope', sans-serif" font-size="12" font-weight="500" fill="#94a3b8">Team &amp; Security</text>
+    </g>
+  </g>
+
+  <!-- Main Content Grid -->
+  <g transform="translate(230, 72)">
+    <!-- Metric Cards Row (4 Cards) -->
+    <!-- Card 1 -->
+    <g transform="translate(0, 0)">
+      <rect width="220" height="92" rx="10" fill="url(#glow-card)" stroke="rgba(255,255,255,0.08)"/>
+      <text x="18" y="28" font-family="'Manrope', sans-serif" font-size="11" font-weight="500" fill="#94a3b8">LEADS AUTOMATED</text>
+      <text x="18" y="58" font-family="'Manrope', sans-serif" font-size="24" font-weight="800" fill="#ffffff">24,582</text>
+      <text x="18" y="78" font-family="'JetBrains Mono', monospace" font-size="10" fill="#22c55e">↑ +32.4% this week</text>
+    </g>
+
+    <!-- Card 2 -->
+    <g transform="translate(236, 0)">
+      <rect width="220" height="92" rx="10" fill="url(#glow-card)" stroke="rgba(255,255,255,0.08)"/>
+      <text x="18" y="28" font-family="'Manrope', sans-serif" font-size="11" font-weight="500" fill="#94a3b8">HOURS SAVED</text>
+      <text x="18" y="58" font-family="'Manrope', sans-serif" font-size="24" font-weight="800" fill="#ffffff">1,480 hrs</text>
+      <text x="18" y="78" font-family="'JetBrains Mono', monospace" font-size="10" fill="#7b39fc">⚡ 98.2% autonomous</text>
+    </g>
+
+    <!-- Card 3 -->
+    <g transform="translate(472, 0)">
+      <rect width="220" height="92" rx="10" fill="url(#glow-card)" stroke="rgba(255,255,255,0.08)"/>
+      <text x="18" y="28" font-family="'Manrope', sans-serif" font-size="11" font-weight="500" fill="#94a3b8">VISION ACCURACY</text>
+      <text x="18" y="58" font-family="'Manrope', sans-serif" font-size="24" font-weight="800" fill="#ffffff">99.4%</text>
+      <text x="18" y="78" font-family="'JetBrains Mono', monospace" font-size="10" fill="#06b6d4">8 Models in Production</text>
+    </g>
+
+    <!-- Card 4 -->
+    <g transform="translate(708, 0)">
+      <rect width="232" height="92" rx="10" fill="url(#glow-card)" stroke="rgba(255,255,255,0.08)"/>
+      <text x="18" y="28" font-family="'Manrope', sans-serif" font-size="11" font-weight="500" fill="#94a3b8">PIPELINE LATENCY</text>
+      <text x="18" y="58" font-family="'Manrope', sans-serif" font-size="24" font-weight="800" fill="#ffffff">14.2 ms</text>
+      <text x="18" y="78" font-family="'JetBrains Mono', monospace" font-size="10" fill="#22c55e">● GPU Acceleration ON</text>
+    </g>
+
+    <!-- Large Section Left: Autonomous Growth & Workflow Chart -->
+    <g transform="translate(0, 110)">
+      <rect width="580" height="470" rx="12" fill="url(#glow-card)" stroke="rgba(255,255,255,0.08)"/>
+      
+      <text x="24" y="36" font-family="'Manrope', sans-serif" font-size="15" font-weight="700" fill="#ffffff">Growth &amp; Task Execution Velocity</text>
+      <text x="24" y="56" font-family="'Manrope', sans-serif" font-size="12" fill="#64748b">Real-time throughput across automated pipelines</text>
+
+      <!-- Chart Graphic -->
+      <g transform="translate(24, 90)">
+        <!-- Grid lines -->
+        <line x1="0" y1="40" x2="532" y2="40" stroke="rgba(255,255,255,0.05)" stroke-width="1" stroke-dasharray="4"/>
+        <line x1="0" y1="120" x2="532" y2="120" stroke="rgba(255,255,255,0.05)" stroke-width="1" stroke-dasharray="4"/>
+        <line x1="0" y1="200" x2="532" y2="200" stroke="rgba(255,255,255,0.05)" stroke-width="1" stroke-dasharray="4"/>
+        <line x1="0" y1="280" x2="532" y2="280" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+
+        <!-- Area fill -->
+        <path d="M0,240 Q60,200 120,210 T240,160 T360,90 T450,50 T532,20 L532,280 L0,280 Z" fill="url(#chart-area)"/>
+
+        <!-- Line curve -->
+        <path d="M0,240 Q60,200 120,210 T240,160 T360,90 T450,50 T532,20" fill="none" stroke="#7b39fc" stroke-width="3.5"/>
+
+        <!-- Cyan comparison line -->
+        <path d="M0,260 Q80,240 160,220 T300,190 T420,130 T532,95" fill="none" stroke="#06b6d4" stroke-width="2.5" stroke-dasharray="6"/>
+
+        <!-- Active point marker -->
+        <circle cx="532" cy="20" r="5" fill="#ffffff" stroke="#7b39fc" stroke-width="3"/>
+
+        <!-- X-axis labels -->
+        <text x="10" y="306" font-family="'JetBrains Mono', monospace" font-size="10" fill="#64748b">MON</text>
+        <text x="100" y="306" font-family="'JetBrains Mono', monospace" font-size="10" fill="#64748b">TUE</text>
+        <text x="190" y="306" font-family="'JetBrains Mono', monospace" font-size="10" fill="#64748b">WED</text>
+        <text x="280" y="306" font-family="'JetBrains Mono', monospace" font-size="10" fill="#64748b">THU</text>
+        <text x="370" y="306" font-family="'JetBrains Mono', monospace" font-size="10" fill="#64748b">FRI</text>
+        <text x="460" y="306" font-family="'JetBrains Mono', monospace" font-size="10" fill="#7b39fc" font-weight="700">TODAY</text>
+      </g>
+    </g>
+
+    <!-- Right Section: Live Multi-Agent Vision Perception Feed -->
+    <g transform="translate(600, 110)">
+      <rect width="340" height="470" rx="12" fill="url(#glow-card)" stroke="rgba(255,255,255,0.08)"/>
+
+      <text x="20" y="36" font-family="'Manrope', sans-serif" font-size="14" font-weight="700" fill="#ffffff">Active Agents Stream</text>
+      <text x="20" y="54" font-family="'Manrope', sans-serif" font-size="11" fill="#64748b">Edge Vision &amp; Reasoning Pipelines</text>
+
+      <!-- Agent 1: Vision Perception -->
+      <g transform="translate(18, 74)">
+        <rect width="304" height="68" rx="8" fill="rgba(6, 182, 212, 0.08)" stroke="rgba(6, 182, 212, 0.3)"/>
+        <circle cx="24" cy="34" r="12" fill="#06b6d4" opacity="0.2"/>
+        <text x="24" y="38" font-family="'Manrope', sans-serif" font-size="12" fill="#06b6d4" text-anchor="middle">👁</text>
+        <text x="48" y="28" font-family="'Manrope', sans-serif" font-size="12" font-weight="700" fill="#ffffff">MediaPipe Vision Agent</text>
+        <text x="48" y="46" font-family="'JetBrains Mono', monospace" font-size="10" fill="#06b6d4">Detecting Objects &amp; Gestures (60 FPS)</text>
+      </g>
+
+      <!-- Agent 2: Lead Qualifier -->
+      <g transform="translate(18, 154)">
+        <rect width="304" height="68" rx="8" fill="rgba(123, 57, 252, 0.08)" stroke="rgba(123, 57, 252, 0.3)"/>
+        <circle cx="24" cy="34" r="12" fill="#7b39fc" opacity="0.2"/>
+        <text x="24" y="38" font-family="'Manrope', sans-serif" font-size="12" fill="#7b39fc" text-anchor="middle">⚡</text>
+        <text x="48" y="28" font-family="'Manrope', sans-serif" font-size="12" font-weight="700" fill="#ffffff">Autonomous Lead Qualifier</text>
+        <text x="48" y="46" font-family="'JetBrains Mono', monospace" font-size="10" fill="#a855f7">Processed 348 incoming inbound leads</text>
+      </g>
+
+      <!-- Agent 3: Support & CRM Sync -->
+      <g transform="translate(18, 234)">
+        <rect width="304" height="68" rx="8" fill="rgba(34, 197, 94, 0.08)" stroke="rgba(34, 197, 94, 0.3)"/>
+        <circle cx="24" cy="34" r="12" fill="#22c55e" opacity="0.2"/>
+        <text x="24" y="38" font-family="'Manrope', sans-serif" font-size="12" fill="#22c55e" text-anchor="middle">✓</text>
+        <text x="48" y="28" font-family="'Manrope', sans-serif" font-size="12" font-weight="700" fill="#ffffff">CRM Real-Time Sync Agent</text>
+        <text x="48" y="46" font-family="'JetBrains Mono', monospace" font-size="10" fill="#4ade80">HubSpot &amp; Salesforce up to date</text>
+      </g>
+
+      <!-- Agent 4: Data Entry Sentinel -->
+      <g transform="translate(18, 314)">
+        <rect width="304" height="68" rx="8" fill="rgba(245, 158, 11, 0.08)" stroke="rgba(245, 158, 11, 0.3)"/>
+        <circle cx="24" cy="34" r="12" fill="#f59e0b" opacity="0.2"/>
+        <text x="24" y="38" font-family="'Manrope', sans-serif" font-size="12" fill="#f59e0b" text-anchor="middle">📂</text>
+        <text x="48" y="28" font-family="'Manrope', sans-serif" font-size="12" font-weight="700" fill="#ffffff">Data Entry &amp; Extraction</text>
+        <text x="48" y="46" font-family="'JetBrains Mono', monospace" font-size="10" fill="#fbbf24">1,240 documents parsed today</text>
+      </g>
+
+      <!-- Bottom Interactive Trigger Bar -->
+      <g transform="translate(18, 396)">
+        <rect width="304" height="50" rx="8" fill="url(#purple-grad)"/>
+        <text x="152" y="30" font-family="'Manrope', sans-serif" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">Inspect Vision Detection Studio ↓</text>
+      </g>
+    </g>
+  </g>
+</svg>
